@@ -4,9 +4,6 @@ import (
 	"archive/zip"
 	"io/fs"
 	"strings"
-
-	"github.com/spf13/afero"
-	"github.com/spf13/afero/zipfs"
 )
 
 func openZipFS(path string) (fs.FS, func() error, error) {
@@ -38,10 +35,7 @@ func openZipFS(path string) (fs.FS, func() error, error) {
 		root = dir
 	}
 
-	var fsys fs.FS
-
-	afs := zipfs.New(&zr.Reader)
-	fsys = afero.NewIOFS(afs)
+	var fsys fs.FS = zr
 	if root != "" {
 		fsys, err = fs.Sub(fsys, root)
 		if err != nil {

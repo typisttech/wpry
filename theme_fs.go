@@ -2,7 +2,6 @@ package wpry
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -24,7 +23,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 
 		ents, err := fs.ReadDir(fsys, ".")
 		if err != nil {
-			out <- result{err: fmt.Errorf("reading directory: %v", err)}
+			out <- result{err: fmt.Errorf("reading directory: %w", err)}
 			return
 		}
 
@@ -40,13 +39,13 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 		}
 
 		if name == "" {
-			out <- result{err: errors.New("style.css not found")}
+			out <- result{err: ErrNoHeader}
 			return
 		}
 
 		f, err := fsys.Open(name)
 		if err != nil {
-			out <- result{err: fmt.Errorf("opening %s: %v", name, err)}
+			out <- result{err: fmt.Errorf("opening %s: %w", name, err)}
 			return
 		}
 		defer f.Close()

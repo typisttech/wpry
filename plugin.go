@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-var errNoHeader = errors.New("no header found")
+// ErrNoHeader indicates that no matching WordPress header was found.
+var ErrNoHeader = errors.New("no header found")
 
 // Plugin represents parsed [WordPress plugin headers].
 //
@@ -49,7 +50,7 @@ func ParsePlugin(r io.Reader) (Plugin, error) {
 
 	name := extractHeader(s, "plugin_name")
 	if name == "" {
-		return Plugin{}, errNoHeader
+		return Plugin{}, ErrNoHeader
 	}
 
 	return Plugin{
@@ -76,7 +77,7 @@ const headerLimit = 8 << 10 // 8 KiB
 func read(r io.Reader) (string, error) {
 	b, err := io.ReadAll(io.LimitReader(r, headerLimit))
 	if err != nil {
-		return "", fmt.Errorf("reading headers: %v", err)
+		return "", fmt.Errorf("reading headers: %w", err)
 	}
 
 	if len(b) == headerLimit {
