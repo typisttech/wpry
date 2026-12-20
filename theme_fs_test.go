@@ -16,12 +16,11 @@ func TestParseThemeFS(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name         string
-		fsys         fs.FS
-		want         Theme
-		wantPath     string
-		wantErr      bool
-		wantNoHeader bool
+		name     string
+		fsys     fs.FS
+		want     Theme
+		wantPath string
+		wantErr  error
 	}{
 		{
 			name: "finds-main-style-css",
@@ -38,29 +37,24 @@ func TestParseThemeFS(t *testing.T) {
 			fsys: fstest.MapFS{
 				"style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
-			wantNoHeader: true,
+			wantErr: ErrNoHeader,
 		},
 		{
-			name:         "empty-file",
-			fsys:         fstest.MapFS{"style.css": &fstest.MapFile{Data: []byte{}}},
-			wantNoHeader: true,
+			name:    "empty-file",
+			fsys:    fstest.MapFS{"style.css": &fstest.MapFile{Data: []byte{}}},
+			wantErr: ErrNoHeader,
 		},
 		{
 			name: "no-style-css",
 			fsys: fstest.MapFS{
 				"not-style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
-			wantNoHeader: true,
+			wantErr: ErrNoHeader,
 		},
 		{
-			name:         "no-files",
-			fsys:         fstest.MapFS{},
-			wantNoHeader: true,
-		},
-		{
-			name:    "read-dir-error",
-			fsys:    errReadDirFS{err: errors.New("boom")},
-			wantErr: true,
+			name:    "no-files",
+			fsys:    fstest.MapFS{},
+			wantErr: ErrNoHeader,
 		},
 		{
 			name: "with-max-workers-option",
@@ -78,12 +72,8 @@ func TestParseThemeFS(t *testing.T) {
 
 			got, gotPath, err := ParseThemeFS(t.Context(), tt.fsys)
 
-			if wantErr := tt.wantErr || tt.wantNoHeader; (err != nil) != wantErr {
-				t.Fatalf("ParseThemeFS() error = %v, want error = %t", err, wantErr)
-			}
-
-			if got := errors.Is(err, ErrNoHeader); got != tt.wantNoHeader {
-				t.Errorf("ParseThemeFS() error = %v, matches ErrNoHeader = %t, want %t", err, got, tt.wantNoHeader)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParseThemeFS() error = %v, want %v", err, tt.wantErr)
 			}
 
 			if gotPath != tt.wantPath {
@@ -94,6 +84,18 @@ func TestParseThemeFS(t *testing.T) {
 				t.Errorf("ParseThemeFS() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestParseThemeFS_readDirError(t *testing.T) {
+	t.Parallel()
+
+	got, path, err := ParseThemeFS(t.Context(), errReadDirFS{err: fs.ErrPermission})
+	if err == nil || errors.Is(err, ErrNoHeader) {
+		t.Fatalf("ParseThemeFS() error = %v, want a directory read error", err)
+	}
+	if path != "" || !cmp.Equal(got, Theme{}, cmpopts.EquateEmpty()) {
+		t.Errorf("ParseThemeFS() returned theme %+v and path %q on error", got, path)
 	}
 }
 

@@ -280,13 +280,8 @@ func TestParseTheme_error(t *testing.T) {
 				f = encodeReader(t, f, cs)
 
 				_, err := ParseTheme(f)
-
-				want := ErrNoHeader
-				if err == nil {
-					t.Fatalf("ParseTheme() unexpected success, want err %v", want)
-				}
-				if !errors.Is(err, want) {
-					t.Errorf("ParseTheme() error = %v, want %v", err, want)
+				if !errors.Is(err, ErrNoHeader) {
+					t.Errorf("ParseTheme() error = %v, want %v", err, ErrNoHeader)
 				}
 			})
 		}
@@ -303,9 +298,6 @@ func TestParseTheme_unknownEncoding(t *testing.T) {
 	r := bytes.NewReader(b)
 
 	_, err := ParseTheme(r)
-	if err == nil {
-		t.Fatalf("ParseTheme() unexpected success, want err %v", ErrNoHeader)
-	}
 	if !errors.Is(err, ErrNoHeader) {
 		t.Fatalf("ParseTheme() error = %v, want %v", err, ErrNoHeader)
 	}
