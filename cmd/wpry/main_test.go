@@ -38,10 +38,34 @@ func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestRun_writeError(t *testing.T) {
 	t.Parallel()
-	for _, path := range []string{"../../testdata/plugin-full.php", "missing.php"} {
-		err := run(t.Context(), []string{"wpry", path}, brokenWriter{}, io.Discard)
-		if !errors.Is(err, io.ErrClosedPipe) || (path == "missing.php" && !errors.Is(err, fs.ErrNotExist)) {
-			t.Errorf("%s: %v", path, err)
-		}
+
+	tests := []struct {
+		name     string
+		path     string
+		wantErrs []error
+	}{
+		{
+			name:     "valid-plugin",
+			path:     "../../testdata/plugin-full.php",
+			wantErrs: []error{io.ErrClosedPipe},
+		},
+		{
+			name:     "missing-file",
+			path:     "missing.php",
+			wantErrs: []error{io.ErrClosedPipe, fs.ErrNotExist},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := run(t.Context(), []string{"wpry", tt.path}, brokenWriter{}, io.Discard)
+			for _, want := range tt.wantErrs {
+				if !errors.Is(err, want) {
+					t.Errorf("run() error = %v, want error matching %v", err, want)
+				}
+			}
+		})
 	}
 }
