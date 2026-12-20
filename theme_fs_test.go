@@ -12,6 +12,12 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
+type errOpenFS struct{ fstest.MapFS }
+
+func (errOpenFS) Open(name string) (fs.File, error) {
+	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+}
+
 func TestParseThemeFS(t *testing.T) {
 	t.Parallel()
 
@@ -59,6 +65,11 @@ func TestParseThemeFS(t *testing.T) {
 		{
 			name:    "read-dir-error",
 			fsys:    errReadDirFS{err: fs.ErrPermission},
+			wantErr: fs.ErrPermission,
+		},
+		{
+			name:    "open-style-css-error",
+			fsys:    errOpenFS{MapFS: fstest.MapFS{"style.css": &fstest.MapFile{}}},
 			wantErr: fs.ErrPermission,
 		},
 		{
