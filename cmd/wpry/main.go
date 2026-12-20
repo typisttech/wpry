@@ -9,12 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/typisttech/wpry"
 )
-
-var errNoHeader = errors.New("no header found")
 
 func main() {
 	ctx := context.Background()
@@ -55,7 +52,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		case filepath.Ext(path) == ".zip":
 			fsys, cleanup, err := openZipFS(path)
 			if err != nil {
-				res = result{Err: fmt.Errorf("invalid zip: %v", err)}
+				res = result{Err: fmt.Errorf("invalid zip: %w", err)}
 				break
 			}
 			defer func() { _ = cleanup() }()
@@ -83,103 +80,89 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 }
 
 func runDir(ctx context.Context, fsys fs.FS, cfg config) result {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	out := make(chan result, 2)
-
-	var wg sync.WaitGroup
-
-	wg.Go(func() {
+	plugin := func(ctx context.Context) result {
 		p, pp, err := wpry.ParsePluginFS(ctx, fsys, wpry.WithMaxWorkers(cfg.parallel))
-		if err != nil {
-			return
-		}
-
-		out <- result{Plugin: p, File: pp}
-	})
-
-	wg.Go(func() {
-		t, tp, err := wpry.ParseThemeFS(ctx, fsys)
-		if err != nil {
-			return
-		}
-
-		out <- result{Theme: t, File: tp}
-	})
-
-	go func() {
-		wg.Wait()
-		close(out)
-	}()
-
-	select {
-	case re, ok := <-out:
-		if !ok {
-			return result{Err: errNoHeader}
-		}
-		return re
-	case <-ctx.Done():
-		return result{Err: ctx.Err()}
+		return result{Plugin: p, File: pp, Err: err}
 	}
+	theme := func(ctx context.Context) result {
+		t, tp, err := wpry.ParseThemeFS(ctx, fsys)
+		return result{Theme: t, File: tp, Err: err}
+	}
+
+	return runParsers(ctx, plugin, theme)
 }
 
 func runFile(ctx context.Context, path string) result {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
 	file := filepath.Base(path)
 
-	out := make(chan result, 2)
-
-	var wg sync.WaitGroup
-
-	wg.Go(func() {
+	plugin := func(context.Context) result {
 		//gosec:disable G304,G703 -- Obey users' intentions.
 		r, err := os.Open(path)
 		if err != nil {
-			return
+			return result{Err: err}
 		}
 		defer r.Close()
 
 		p, err := wpry.ParsePlugin(r)
-		if err != nil {
-			return
-		}
-
-		out <- result{Plugin: p, File: file}
-	})
-
-	wg.Go(func() {
+		return result{Plugin: p, File: file, Err: err}
+	}
+	theme := func(context.Context) result {
 		//gosec:disable G304,G703 -- Obey users' intentions.
 		r, err := os.Open(path)
 		if err != nil {
-			return
+			return result{Err: err}
 		}
 		defer r.Close()
 
 		t, err := wpry.ParseTheme(r)
-		if err != nil {
-			return
-		}
-
-		out <- result{Theme: t, File: file}
-	})
-
-	go func() {
-		wg.Wait()
-		close(out)
-	}()
-
-	select {
-	case re, ok := <-out:
-		if !ok {
-			return result{Err: errNoHeader}
-		}
-		return re
-	case <-ctx.Done():
-		return result{Err: ctx.Err()}
+		return result{Theme: t, File: file, Err: err}
 	}
+
+	return runParsers(ctx, plugin, theme)
+}
+
+func runParsers(ctx context.Context, parsers ...func(context.Context) result) result {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	out := make(chan result, len(parsers))
+	for _, parse := range parsers {
+		go func() {
+			re := parse(ctx)
+			select {
+			case out <- re:
+			case <-ctx.Done():
+			}
+		}()
+	}
+
+	return firstSuccess(ctx, out, len(parsers))
+}
+
+func firstSuccess(ctx context.Context, out <-chan result, parserCount int) result {
+	var err error
+	for range parserCount {
+		select {
+		case re := <-out:
+			if re.Err != nil {
+				if err == nil && !errors.Is(re.Err, wpry.ErrNoHeader) {
+					err = re.Err
+				}
+				continue
+			}
+
+			return re
+		case <-ctx.Done():
+			return result{Err: ctx.Err()}
+		}
+	}
+
+	// No successful results nor errors.
+	if err == nil {
+		err = wpry.ErrNoHeader
+	}
+
+	return result{Err: err}
 }
 
 func render(out io.Writer, re result) error {
