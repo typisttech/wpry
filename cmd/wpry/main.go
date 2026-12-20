@@ -41,8 +41,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	//gosec:disable G703 -- Obey users' intentions.
 	fi, err := os.Stat(path)
 	if err != nil {
-		render(stdout, result{Err: err})
-		return err
+		return render(stdout, result{Err: err})
 	}
 
 	out := make(chan result, 1)
@@ -80,8 +79,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		re = result{Err: ctx.Err()}
 	}
 
-	render(stdout, re)
-	return re.Err
+	return render(stdout, re)
 }
 
 func runDir(ctx context.Context, fsys fs.FS, cfg config) result {
@@ -184,7 +182,7 @@ func runFile(ctx context.Context, path string) result {
 	}
 }
 
-func render(out io.Writer, re result) {
+func render(out io.Writer, re result) error {
 	var v any = re
 	if re.Err != nil {
 		type erratum struct {
@@ -194,7 +192,8 @@ func render(out io.Writer, re result) {
 		v = erratum{Msg: re.Err.Error()}
 	}
 
-	b, _ := json.Marshal(v) //nolint:errchkjson
-	_, _ = out.Write(b)
-	_, _ = out.Write([]byte("\n"))
+	if err := json.NewEncoder(out).Encode(v); err != nil {
+		return errors.Join(re.Err, err)
+	}
+	return re.Err
 }
