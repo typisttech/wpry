@@ -22,6 +22,7 @@ func TestParseThemeFS(t *testing.T) {
 		wantPath     string
 		wantErr      bool
 		wantNoHeader bool
+		wantErrText  string
 	}{
 		{
 			name: "finds-main-style-css",
@@ -51,11 +52,13 @@ func TestParseThemeFS(t *testing.T) {
 				"not-style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
 			wantNoHeader: true,
+			wantErrText:  "style.css not found: no header found",
 		},
 		{
 			name:         "no-files",
 			fsys:         fstest.MapFS{},
 			wantNoHeader: true,
+			wantErrText:  "style.css not found: no header found",
 		},
 		{
 			name:    "read-dir-error",
@@ -84,6 +87,10 @@ func TestParseThemeFS(t *testing.T) {
 
 			if got := errors.Is(err, ErrNoHeader); got != tt.wantNoHeader {
 				t.Errorf("ParseThemeFS() error = %v, matches ErrNoHeader = %t, want %t", err, got, tt.wantNoHeader)
+			}
+
+			if tt.wantErrText != "" && err.Error() != tt.wantErrText {
+				t.Errorf("ParseThemeFS() error = %q, want %q", err, tt.wantErrText)
 			}
 
 			if gotPath != tt.wantPath {

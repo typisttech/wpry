@@ -9,7 +9,7 @@ import (
 
 // ParseThemeFS scans the main Stylesheet (style.css) under fsys (style.css) and
 // attempts to parse its headers. If successful, a [Theme] struct and its path
-// are returned. If no matching header is found, it returns [ErrNoHeader].
+// are returned. If no header is found, the error matches [ErrNoHeader].
 func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 	type result struct {
 		theme Theme
@@ -39,7 +39,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 		}
 
 		if name == "" {
-			out <- result{err: ErrNoHeader}
+			out <- result{err: fmt.Errorf("style.css not found: %w", ErrNoHeader)}
 			return
 		}
 
