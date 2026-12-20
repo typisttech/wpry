@@ -71,13 +71,17 @@ func ParsePlugin(r io.Reader) (Plugin, error) {
 	}, nil
 }
 
+const headerLimit = 8 << 10 // 8 KiB
+
 func read(r io.Reader) (string, error) {
-	// Read first 8 KiB
-	b, err := io.ReadAll(io.LimitReader(r, 8192))
+	b, err := io.ReadAll(io.LimitReader(r, headerLimit))
 	if err != nil {
 		return "", fmt.Errorf("reading headers: %v", err)
 	}
 
+	if len(b) == headerLimit {
+		b = trimPartialRune(b)
+	}
 	bUTF8 := convertToUTF8(b)
 
 	// Normalize CR to LF like WordPress
