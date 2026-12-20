@@ -57,6 +57,11 @@ func TestParseThemeFS(t *testing.T) {
 			wantErr: ErrNoHeader,
 		},
 		{
+			name:    "read-dir-error",
+			fsys:    errReadDirFS{err: fs.ErrPermission},
+			wantErr: fs.ErrPermission,
+		},
+		{
 			name: "with-max-workers-option",
 			fsys: fstest.MapFS{
 				"style.css": &fstest.MapFile{Data: []byte("/* Theme Name: My Theme */")},
@@ -84,18 +89,6 @@ func TestParseThemeFS(t *testing.T) {
 				t.Errorf("ParseThemeFS() mismatch (-want +got):\n%s", diff)
 			}
 		})
-	}
-}
-
-func TestParseThemeFS_readDirError(t *testing.T) {
-	t.Parallel()
-
-	got, path, err := ParseThemeFS(t.Context(), errReadDirFS{err: fs.ErrPermission})
-	if err == nil || errors.Is(err, ErrNoHeader) {
-		t.Fatalf("ParseThemeFS() error = %v, want a directory read error", err)
-	}
-	if path != "" || !cmp.Equal(got, Theme{}, cmpopts.EquateEmpty()) {
-		t.Errorf("ParseThemeFS() returned theme %+v and path %q on error", got, path)
 	}
 }
 

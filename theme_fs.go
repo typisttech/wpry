@@ -23,7 +23,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 
 		ents, err := fs.ReadDir(fsys, ".")
 		if err != nil {
-			out <- result{err: fmt.Errorf("reading directory: %v", err)}
+			out <- result{err: fmt.Errorf("reading directory: %w", err)}
 			return
 		}
 
