@@ -176,6 +176,11 @@ wpry /path/to/woocommerce.zip
 wpry /path/to/twentytwentynine.zip
 ```
 
+Use forward slashes (`/`) in ZIP entry names. WPry scans inside a single top-level
+directory when it contains every file in the archive. Duplicate entry names in
+the directory WPry scans can prevent parsing, even if the duplicates are unrelated
+to the plugin or theme header.
+
 Error result:
 
 ```json

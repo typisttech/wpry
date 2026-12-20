@@ -4,17 +4,17 @@ import (
 	"archive/zip"
 	"io/fs"
 	"strings"
-
-	"github.com/spf13/afero"
-	"github.com/spf13/afero/zipfs"
 )
 
 func openZipFS(path string) (fs.FS, func() error, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
+		// zip.OpenReader can return an open reader with zip.ErrInsecurePath.
+		if zr != nil {
+			_ = zr.Close()
+		}
 		return nil, nil, err
 	}
-	cleanup := func() error { return zr.Close() }
 
 	var root string
 	for _, f := range zr.File {
@@ -25,30 +25,22 @@ func openZipFS(path string) (fs.FS, func() error, error) {
 
 		p = strings.TrimLeft(p, "/")
 		dir, _, found := strings.Cut(p, "/")
-		if !found {
-			root = ""
-			break
-		}
-
-		if root != "" && dir != root {
-			root = ""
-			break
+		if !found || (root != "" && dir != root) {
+			return zr, zr.Close, nil
 		}
 
 		root = dir
 	}
 
-	var fsys fs.FS
-
-	afs := zipfs.New(&zr.Reader)
-	fsys = afero.NewIOFS(afs)
-	if root != "" {
-		fsys, err = fs.Sub(fsys, root)
-		if err != nil {
-			_ = cleanup()
-			return nil, nil, err
-		}
+	if root == "" {
+		return zr, zr.Close, nil
 	}
 
-	return fsys, cleanup, nil
+	fsys, err := fs.Sub(zr, root)
+	if err != nil {
+		_ = zr.Close()
+		return nil, nil, err
+	}
+
+	return fsys, zr.Close, nil
 }
