@@ -117,7 +117,7 @@ func TestParsePluginFS(t *testing.T) {
 	}
 }
 
-func TestParsePluginFS_MultipleMatch(t *testing.T) {
+func TestParsePluginFS_multipleMatch(t *testing.T) {
 	t.Parallel()
 
 	fsys := fstest.MapFS{
@@ -183,7 +183,7 @@ func (b blockingFS) unblockAll() {
 
 var _ fs.FS = blockingFS{}
 
-func TestParsePluginFS_Cancellation(t *testing.T) {
+func TestParsePluginFS_cancellation(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {

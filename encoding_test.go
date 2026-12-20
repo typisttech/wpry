@@ -59,7 +59,7 @@ func TestConvertToUTF8(t *testing.T) {
 	}
 }
 
-func TestConvertToUTF8_UnrecognizedEncoding(t *testing.T) {
+func TestConvertToUTF8_unrecognizedEncoding(t *testing.T) {
 	t.Parallel()
 
 	// Create an input that's invalid UTF-8 and unlikely to be decoded into
@@ -74,7 +74,7 @@ func TestConvertToUTF8_UnrecognizedEncoding(t *testing.T) {
 	}
 }
 
-func TestTryDecode_RejectsReplacementChar(t *testing.T) {
+func TestTryDecode_rejectsReplacementChar(t *testing.T) {
 	t.Parallel()
 
 	// U+FFFD Replacement character sequence in UTF-8.

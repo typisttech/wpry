@@ -96,7 +96,7 @@ func TestParseThemeFS(t *testing.T) {
 	}
 }
 
-func TestParseThemeFS_Cancellation(t *testing.T) {
+func TestParseThemeFS_cancellation(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
