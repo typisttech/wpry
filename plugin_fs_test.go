@@ -40,6 +40,7 @@ func TestParsePluginFS(t *testing.T) {
 		wantPath     string
 		wantErr      bool
 		wantNoHeader bool
+		wantErrText  string
 	}{
 		{
 			name: "finds-main-plugin-file",
@@ -57,6 +58,7 @@ func TestParsePluginFS(t *testing.T) {
 				"index.php": &fstest.MapFile{Data: []byte("<?php // no header")},
 			},
 			wantNoHeader: true,
+			wantErrText:  "main plugin PHP file not found: no header found",
 		},
 		{
 			name: "empty-file",
@@ -64,6 +66,7 @@ func TestParsePluginFS(t *testing.T) {
 				"index.php": &fstest.MapFile{Data: []byte{}},
 			},
 			wantNoHeader: true,
+			wantErrText:  "main plugin PHP file not found: no header found",
 		},
 		{
 			name: "no-php-files",
@@ -71,11 +74,13 @@ func TestParsePluginFS(t *testing.T) {
 				"readme.txt": &fstest.MapFile{Data: []byte("<?php // Plugin Name: Foo")},
 			},
 			wantNoHeader: true,
+			wantErrText:  "PHP files not found: no header found",
 		},
 		{
 			name:         "no-files",
 			fsys:         fstest.MapFS{},
 			wantNoHeader: true,
+			wantErrText:  "PHP files not found: no header found",
 		},
 		{
 			name:    "read-dir-error",
@@ -105,6 +110,10 @@ func TestParsePluginFS(t *testing.T) {
 
 			if got := errors.Is(err, ErrNoHeader); got != tt.wantNoHeader {
 				t.Errorf("ParsePluginFS() error = %v, matches ErrNoHeader = %t, want %t", err, got, tt.wantNoHeader)
+			}
+
+			if tt.wantErrText != "" && err.Error() != tt.wantErrText {
+				t.Errorf("ParsePluginFS() error = %q, want %q", err, tt.wantErrText)
 			}
 
 			if gotPath != tt.wantPath {

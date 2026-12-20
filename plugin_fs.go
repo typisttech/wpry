@@ -30,7 +30,7 @@ func WithMaxWorkers(n int) ParseOption {
 // ParsePluginFS scans the provided filesystem for PHP files and attempts to
 // parse each file as a WordPress plugin main file. The first successfully
 // parsed [Plugin] and its path are returned. Parsing is performed concurrently
-// using worker goroutines. If no matching header is found, it returns
+// using worker goroutines. If no header is found, the error matches
 // [ErrNoHeader].
 func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	ctx context.Context,
@@ -86,7 +86,7 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 		}
 
 		if !found {
-			out <- result{err: ErrNoHeader}
+			out <- result{err: fmt.Errorf("PHP files not found: %w", ErrNoHeader)}
 		}
 	})
 
@@ -128,7 +128,7 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	case re, ok := <-out:
 		if !ok {
 			var zero Plugin
-			return zero, "", ErrNoHeader
+			return zero, "", fmt.Errorf("main plugin PHP file not found: %w", ErrNoHeader)
 		}
 		if re.err != nil {
 			var zero Plugin
