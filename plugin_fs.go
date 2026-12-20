@@ -64,7 +64,7 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 
 		ents, err := fs.ReadDir(fsys, ".")
 		if err != nil {
-			out <- result{err: err}
+			out <- result{err: fmt.Errorf("reading directory: %w", err)}
 			return
 		}
 		var found bool
