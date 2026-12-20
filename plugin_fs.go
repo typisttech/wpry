@@ -153,12 +153,19 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 func parsePluginFile(fsys fs.FS, path string) (Plugin, error) {
 	f, err := fsys.Open(path)
 	if err != nil {
-		return Plugin{}, &fs.PathError{Op: "opening", Path: path, Err: err}
+		return Plugin{}, pluginCandidateError("open", path, err)
 	}
 	defer f.Close()
 	p, err := ParsePlugin(f)
 	if err != nil && !errors.Is(err, ErrNoHeader) {
-		return Plugin{}, &fs.PathError{Op: "parsing", Path: path, Err: err}
+		return Plugin{}, pluginCandidateError("parse", path, err)
 	}
 	return p, err
+}
+
+func pluginCandidateError(op, path string, err error) error {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok && pe.Path == path {
+		return err
+	}
+	return &fs.PathError{Op: op, Path: path, Err: err}
 }

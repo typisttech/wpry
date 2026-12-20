@@ -121,16 +121,26 @@ func (f candidateErrorFS) Open(name string) (fs.File, error) {
 		return nil, fs.ErrPermission
 	}
 	file, err := f.MapFS.Open(name)
-	if err == nil && name == "a-read.php" {
-		return candidateReadErrorFile{file}, nil
+	if err != nil {
+		return nil, err
 	}
-	return file, err
+	switch name {
+	case "a-read.php":
+		return candidateReadErrorFile{file, io.ErrUnexpectedEOF}, nil
+	case "read-path.php":
+		return candidateReadErrorFile{file, &fs.PathError{Op: "read", Path: name, Err: io.ErrUnexpectedEOF}}, nil
+	}
+	return file, nil
 }
 
-type candidateReadErrorFile struct{ fs.File }
+type candidateReadErrorFile struct {
+	fs.File
 
-func (candidateReadErrorFile) Read([]byte) (int, error) {
-	return 0, io.ErrUnexpectedEOF
+	err error
+}
+
+func (f candidateReadErrorFile) Read([]byte) (int, error) {
+	return 0, f.err
 }
 
 func TestParsePluginFS_candidateErrors(t *testing.T) {
@@ -138,7 +148,7 @@ func TestParsePluginFS_candidateErrors(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		fsys        fstest.MapFS
+		fsys        fs.FS
 		wantErr     error
 		wantErrPath string
 		wantPath    string
@@ -146,29 +156,41 @@ func TestParsePluginFS_candidateErrors(t *testing.T) {
 	}{
 		{
 			name: "open failure",
-			fsys: fstest.MapFS{
+			fsys: candidateErrorFS{fstest.MapFS{
 				"a-no-header.php": {},
 				"b-open.php":      {},
-			},
+			}},
 			wantErr:     fs.ErrPermission,
 			wantErrPath: "b-open.php",
 		},
 		{
 			name: "first failure retained",
-			fsys: fstest.MapFS{
+			fsys: candidateErrorFS{fstest.MapFS{
 				"a-read.php": {},
 				"b-open.php": {},
-			},
+			}},
 			wantErr:     io.ErrUnexpectedEOF,
 			wantErrPath: "a-read.php",
 		},
 		{
+			name:        "existing open path",
+			fsys:        errOpenFS{fstest.MapFS{"open.php": {}}},
+			wantErr:     fs.ErrPermission,
+			wantErrPath: "open.php",
+		},
+		{
+			name:        "existing read path",
+			fsys:        candidateErrorFS{fstest.MapFS{"read-path.php": {}}},
+			wantErr:     io.ErrUnexpectedEOF,
+			wantErrPath: "read-path.php",
+		},
+		{
 			name: "later success",
-			fsys: fstest.MapFS{
+			fsys: candidateErrorFS{fstest.MapFS{
 				"a-read.php":   {},
 				"b-open.php":   {},
 				"c-plugin.php": {Data: []byte("Plugin Name: Winner")},
-			},
+			}},
 			wantPath: "c-plugin.php",
 			wantName: "Winner",
 		},
@@ -178,14 +200,17 @@ func TestParsePluginFS_candidateErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, path, err := ParsePluginFS(t.Context(), candidateErrorFS{tt.fsys}, WithMaxWorkers(1))
+			got, path, err := ParsePluginFS(t.Context(), tt.fsys, WithMaxWorkers(1))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParsePluginFS() error = %v, want %v", err, tt.wantErr)
 			}
 			if tt.wantErrPath != "" {
 				pathErr, ok := errors.AsType[*fs.PathError](err)
 				if !ok || pathErr.Path != tt.wantErrPath {
-					t.Errorf("ParsePluginFS() error = %v, want *fs.PathError with path %q", err, tt.wantErrPath)
+					t.Fatalf("ParsePluginFS() error = %v, want *fs.PathError with path %q", err, tt.wantErrPath)
+				}
+				if inner, ok := errors.AsType[*fs.PathError](pathErr.Err); ok && inner.Path == pathErr.Path {
+					t.Errorf("duplicate path error for %q", pathErr.Path)
 				}
 			}
 			if path != tt.wantPath {
