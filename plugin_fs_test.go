@@ -175,9 +175,8 @@ func (b blockingFS) block(name string) {
 }
 
 func (b blockingFS) unblockAll() {
-	for name, ch := range b.blocks {
+	for _, ch := range b.blocks {
 		close(ch)
-		delete(b.blocks, name)
 	}
 }
 

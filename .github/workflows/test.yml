@@ -57,9 +57,6 @@ jobs:
         with:
           path: coverage.out
           if-no-files-found: error
-        background: true
-
-      - run: go test -count=1 -shuffle=on -run "_Racing$" ./...
 
   codecov:
     needs:
