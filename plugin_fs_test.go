@@ -3,9 +3,11 @@ package wpry
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -108,6 +110,87 @@ func TestParsePluginFS(t *testing.T) {
 
 			if diff := cmp.Diff(tt.want, got, cmpopts.EquateEmpty()); diff != "" {
 				t.Errorf("ParsePluginFS() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+type candidateErrorFS struct{ fstest.MapFS }
+
+func (f candidateErrorFS) Open(name string) (fs.File, error) {
+	if name == "b-open.php" {
+		return nil, fs.ErrPermission
+	}
+	file, err := f.MapFS.Open(name)
+	if err == nil && name == "a-read.php" {
+		return candidateReadErrorFile{file}, nil
+	}
+	return file, err
+}
+
+type candidateReadErrorFile struct{ fs.File }
+
+func (candidateReadErrorFile) Read([]byte) (int, error) {
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestParsePluginFS_candidateErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		fsys        fstest.MapFS
+		wantErr     error
+		wantErrPath string
+		wantPath    string
+		wantName    string
+	}{
+		{
+			name: "open failure",
+			fsys: fstest.MapFS{
+				"a-no-header.php": {},
+				"b-open.php":      {},
+			},
+			wantErr:     fs.ErrPermission,
+			wantErrPath: "b-open.php",
+		},
+		{
+			name: "first failure retained",
+			fsys: fstest.MapFS{
+				"a-read.php": {},
+				"b-open.php": {},
+			},
+			wantErr:     io.ErrUnexpectedEOF,
+			wantErrPath: "a-read.php",
+		},
+		{
+			name: "later success",
+			fsys: fstest.MapFS{
+				"a-read.php":   {},
+				"b-open.php":   {},
+				"c-plugin.php": {Data: []byte("Plugin Name: Winner")},
+			},
+			wantPath: "c-plugin.php",
+			wantName: "Winner",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, path, err := ParsePluginFS(t.Context(), candidateErrorFS{tt.fsys}, WithMaxWorkers(1))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParsePluginFS() error = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErrPath != "" && !strings.Contains(err.Error(), tt.wantErrPath) {
+				t.Errorf("ParsePluginFS() error = %v, want path %q", err, tt.wantErrPath)
+			}
+			if path != tt.wantPath {
+				t.Errorf("ParsePluginFS() path = %q, want %q", path, tt.wantPath)
+			}
+			if got.Name != tt.wantName {
+				t.Errorf("ParsePluginFS() name = %q, want %q", got.Name, tt.wantName)
 			}
 		})
 	}
