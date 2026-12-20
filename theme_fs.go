@@ -2,7 +2,6 @@ package wpry
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -10,7 +9,7 @@ import (
 
 // ParseThemeFS scans the main Stylesheet (style.css) under fsys (style.css) and
 // attempts to parse its headers. If successful, a [Theme] struct and its path
-// are returned. Otherwise, it returns an error.
+// are returned. If no matching header is found, it returns [ErrNoHeader].
 func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 	type result struct {
 		theme Theme
@@ -40,7 +39,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 		}
 
 		if name == "" {
-			out <- result{err: errors.New("style.css not found")}
+			out <- result{err: ErrNoHeader}
 			return
 		}
 

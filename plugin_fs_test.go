@@ -33,12 +33,13 @@ func TestParsePluginFS(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name     string
-		fsys     fs.FS
-		opts     []ParseOption
-		want     Plugin
-		wantPath string
-		wantErr  bool
+		name         string
+		fsys         fs.FS
+		opts         []ParseOption
+		want         Plugin
+		wantPath     string
+		wantErr      bool
+		wantNoHeader bool
 	}{
 		{
 			name: "finds-main-plugin-file",
@@ -55,26 +56,26 @@ func TestParsePluginFS(t *testing.T) {
 			fsys: fstest.MapFS{
 				"index.php": &fstest.MapFile{Data: []byte("<?php // no header")},
 			},
-			wantErr: true,
+			wantNoHeader: true,
 		},
 		{
 			name: "empty-file",
 			fsys: fstest.MapFS{
 				"index.php": &fstest.MapFile{Data: []byte{}},
 			},
-			wantErr: true,
+			wantNoHeader: true,
 		},
 		{
 			name: "no-php-files",
 			fsys: fstest.MapFS{
 				"readme.txt": &fstest.MapFile{Data: []byte("<?php // Plugin Name: Foo")},
 			},
-			wantErr: true,
+			wantNoHeader: true,
 		},
 		{
-			name:    "no-files",
-			fsys:    fstest.MapFS{},
-			wantErr: true,
+			name:         "no-files",
+			fsys:         fstest.MapFS{},
+			wantNoHeader: true,
 		},
 		{
 			name:    "read-dir-error",
@@ -98,12 +99,12 @@ func TestParsePluginFS(t *testing.T) {
 
 			got, gotPath, err := ParsePluginFS(t.Context(), tt.fsys, tt.opts...)
 
-			if tt.wantErr && err == nil {
-				t.Fatal("ParsePluginFS() unexpected success")
+			if wantErr := tt.wantErr || tt.wantNoHeader; (err != nil) != wantErr {
+				t.Fatalf("ParsePluginFS() error = %v, want error = %t", err, wantErr)
 			}
 
-			if !tt.wantErr && err != nil {
-				t.Fatalf("ParsePluginFS() unexpected error: %v", err)
+			if got := errors.Is(err, ErrNoHeader); got != tt.wantNoHeader {
+				t.Errorf("ParsePluginFS() error = %v, matches ErrNoHeader = %t, want %t", err, got, tt.wantNoHeader)
 			}
 
 			if gotPath != tt.wantPath {

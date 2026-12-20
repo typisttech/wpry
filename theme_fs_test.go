@@ -16,11 +16,12 @@ func TestParseThemeFS(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name     string
-		fsys     fs.FS
-		want     Theme
-		wantPath string
-		wantErr  bool
+		name         string
+		fsys         fs.FS
+		want         Theme
+		wantPath     string
+		wantErr      bool
+		wantNoHeader bool
 	}{
 		{
 			name: "finds-main-style-css",
@@ -37,24 +38,24 @@ func TestParseThemeFS(t *testing.T) {
 			fsys: fstest.MapFS{
 				"style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
-			wantErr: true,
+			wantNoHeader: true,
 		},
 		{
-			name:    "empty-file",
-			fsys:    fstest.MapFS{"style.css": &fstest.MapFile{Data: []byte{}}},
-			wantErr: true,
+			name:         "empty-file",
+			fsys:         fstest.MapFS{"style.css": &fstest.MapFile{Data: []byte{}}},
+			wantNoHeader: true,
 		},
 		{
 			name: "no-style-css",
 			fsys: fstest.MapFS{
 				"not-style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
-			wantErr: true,
+			wantNoHeader: true,
 		},
 		{
-			name:    "no-files",
-			fsys:    fstest.MapFS{},
-			wantErr: true,
+			name:         "no-files",
+			fsys:         fstest.MapFS{},
+			wantNoHeader: true,
 		},
 		{
 			name:    "read-dir-error",
@@ -77,20 +78,20 @@ func TestParseThemeFS(t *testing.T) {
 
 			got, gotPath, err := ParseThemeFS(t.Context(), tt.fsys)
 
-			if tt.wantErr && err == nil {
-				t.Fatal("TestParseThemeFS() unexpected success")
+			if wantErr := tt.wantErr || tt.wantNoHeader; (err != nil) != wantErr {
+				t.Fatalf("ParseThemeFS() error = %v, want error = %t", err, wantErr)
 			}
 
-			if !tt.wantErr && err != nil {
-				t.Fatalf("TestParseThemeFS() unexpected error: %v", err)
+			if got := errors.Is(err, ErrNoHeader); got != tt.wantNoHeader {
+				t.Errorf("ParseThemeFS() error = %v, matches ErrNoHeader = %t, want %t", err, got, tt.wantNoHeader)
 			}
 
 			if gotPath != tt.wantPath {
-				t.Errorf("TestParseThemeFS() path = %q, want %q", gotPath, tt.wantPath)
+				t.Errorf("ParseThemeFS() path = %q, want %q", gotPath, tt.wantPath)
 			}
 
 			if diff := cmp.Diff(tt.want, got, cmpopts.EquateEmpty()); diff != "" {
-				t.Errorf("TestParseThemeFS() mismatch (-want +got):\n%s", diff)
+				t.Errorf("ParseThemeFS() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

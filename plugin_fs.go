@@ -2,7 +2,6 @@ package wpry
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -31,7 +30,8 @@ func WithMaxWorkers(n int) ParseOption {
 // ParsePluginFS scans the provided filesystem for PHP files and attempts to
 // parse each file as a WordPress plugin main file. The first successfully
 // parsed [Plugin] and its path are returned. Parsing is performed concurrently
-// using worker goroutines.
+// using worker goroutines. If no matching header is found, it returns
+// [ErrNoHeader].
 func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	ctx context.Context,
 	fsys fs.FS,
@@ -86,7 +86,7 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 		}
 
 		if !found {
-			out <- result{err: errors.New("PHP files not found")}
+			out <- result{err: ErrNoHeader}
 		}
 	})
 
@@ -128,7 +128,7 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	case re, ok := <-out:
 		if !ok {
 			var zero Plugin
-			return zero, "", errors.New("main plugin PHP file not found")
+			return zero, "", ErrNoHeader
 		}
 		if re.err != nil {
 			var zero Plugin

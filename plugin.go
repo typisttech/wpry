@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-var errNoHeader = errors.New("no header found")
+// ErrNoHeader indicates that no matching WordPress header was found.
+var ErrNoHeader = errors.New("no header found")
 
 // Plugin represents parsed [WordPress plugin headers].
 //
@@ -32,8 +33,8 @@ type Plugin struct {
 }
 
 // ParsePlugin reads from r and attempts to extract WordPress plugin headers. If
-// a plugin name is found it returns a populated [Plugin] struct. Otherwise, it
-// returns an error.
+// a plugin name is found, it returns a populated [Plugin] struct. If no
+// plugin name is found, it returns [ErrNoHeader].
 //
 // The function mirrors WordPress [get_plugin_data] function:
 //   - CR is normalized to LF
@@ -49,7 +50,7 @@ func ParsePlugin(r io.Reader) (Plugin, error) {
 
 	name := extractHeader(s, "plugin_name")
 	if name == "" {
-		return Plugin{}, errNoHeader
+		return Plugin{}, ErrNoHeader
 	}
 
 	return Plugin{

@@ -26,8 +26,8 @@ type Theme struct {
 }
 
 // ParseTheme reads from r and attempts to extract WordPress theme headers. If a
-// theme name is found it returns a populated [Theme] struct. Otherwise, an
-// error is returned.
+// theme name is found it returns a populated [Theme] struct. If no theme name
+// is found, it returns [ErrNoHeader].
 //
 // The function mirrors WordPress [wp_get_theme] function:
 //   - CR is normalized to LF
@@ -43,7 +43,7 @@ func ParseTheme(r io.Reader) (Theme, error) {
 
 	name := extractHeader(s, "theme_name")
 	if name == "" {
-		return Theme{}, errNoHeader
+		return Theme{}, ErrNoHeader
 	}
 
 	return Theme{
