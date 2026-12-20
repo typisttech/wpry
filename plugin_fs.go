@@ -2,6 +2,7 @@ package wpry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -30,8 +31,10 @@ func WithMaxWorkers(n int) ParseOption {
 // ParsePluginFS scans the provided filesystem for PHP files and attempts to
 // parse each file as a WordPress plugin main file. The first successfully
 // parsed [Plugin] and its path are returned. Parsing is performed concurrently
-// using worker goroutines. If no header is found, the error matches
-// [ErrNoHeader].
+// using worker goroutines. If no file parses successfully, cancellation or a
+// directory read error is returned when applicable. Otherwise, the first
+// candidate open or read error is returned with its path. If there are no
+// such errors and no header is found, the error matches [ErrNoHeader].
 func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	ctx context.Context,
 	fsys fs.FS,
@@ -56,6 +59,8 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	out := make(chan result, 1)
 
 	var wg sync.WaitGroup
+	var candidateOnce sync.Once
+	var candidateErr error
 
 	paths := make(chan string)
 
@@ -101,6 +106,9 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 
 					p, err := parsePluginFile(fsys, path)
 					if err != nil {
+						if !errors.Is(err, ErrNoHeader) {
+							candidateOnce.Do(func() { candidateErr = err })
+						}
 						continue
 					}
 
@@ -127,25 +135,37 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	select {
 	case re, ok := <-out:
 		if !ok {
-			var zero Plugin
-			return zero, "", fmt.Errorf("main plugin PHP file not found: %w", ErrNoHeader)
+			// Cancellation can also cause the workers to finish and out to close.
+			if err := ctx.Err(); err != nil {
+				return Plugin{}, "", err
+			}
+			if candidateErr != nil {
+				return Plugin{}, "", candidateErr
+			}
+			return Plugin{}, "", fmt.Errorf("main plugin PHP file not found: %w", ErrNoHeader)
 		}
-		if re.err != nil {
-			var zero Plugin
-			return zero, "", re.err
-		}
-		return re.plugin, re.path, nil
+		return re.plugin, re.path, re.err
 	case <-ctx.Done():
-		var zero Plugin
-		return zero, "", ctx.Err()
+		return Plugin{}, "", ctx.Err()
 	}
 }
 
 func parsePluginFile(fsys fs.FS, path string) (Plugin, error) {
 	f, err := fsys.Open(path)
 	if err != nil {
-		return Plugin{}, fmt.Errorf("opening %s: %w", path, err)
+		return Plugin{}, pluginCandidateError("open", path, err)
 	}
 	defer f.Close()
-	return ParsePlugin(f)
+	p, err := ParsePlugin(f)
+	if err != nil && !errors.Is(err, ErrNoHeader) {
+		return Plugin{}, pluginCandidateError("parse", path, err)
+	}
+	return p, err
+}
+
+func pluginCandidateError(op, path string, err error) error {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok && pe.Path == path {
+		return err
+	}
+	return &fs.PathError{Op: op, Path: path, Err: err}
 }
