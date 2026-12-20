@@ -212,7 +212,7 @@ func TestParseTheme(t *testing.T) {
 	}
 }
 
-func TestParseTheme_UTF8BOM(t *testing.T) {
+func TestParseTheme_utf8BOM(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -249,7 +249,7 @@ func TestParseTheme_UTF8BOM(t *testing.T) {
 	}
 }
 
-func TestParseTheme_Error(t *testing.T) {
+func TestParseTheme_error(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -293,7 +293,7 @@ func TestParseTheme_Error(t *testing.T) {
 	}
 }
 
-func TestParseTheme_UnknownEncoding(t *testing.T) {
+func TestParseTheme_unknownEncoding(t *testing.T) {
 	t.Parallel()
 
 	// Input that is invalid UTF-8 and unlikely to be decoded into valid
