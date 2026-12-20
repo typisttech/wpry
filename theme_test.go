@@ -280,13 +280,8 @@ func TestParseTheme_error(t *testing.T) {
 				f = encodeReader(t, f, cs)
 
 				_, err := ParseTheme(f)
-
-				want := errNoHeader
-				if err == nil {
-					t.Fatalf("ParseTheme() unexpected success, want err %v", want)
-				}
-				if !errors.Is(err, want) {
-					t.Errorf("ParseTheme() error = %v, want %v", err, want)
+				if !errors.Is(err, ErrNoHeader) {
+					t.Errorf("ParseTheme() error = %v, want %v", err, ErrNoHeader)
 				}
 			})
 		}
@@ -298,15 +293,12 @@ func TestParseTheme_unknownEncoding(t *testing.T) {
 
 	// Input that is invalid UTF-8 and unlikely to be decoded into valid
 	// UTF-8 by the fallback heuristics. Parser should continue and return
-	// errNoHeader rather than an encoding-specific error.
+	// ErrNoHeader rather than an encoding-specific error.
 	b := []byte{0x00, 0x80, 0x81, 0xFF}
 	r := bytes.NewReader(b)
 
 	_, err := ParseTheme(r)
-	if err == nil {
-		t.Fatalf("ParseTheme() unexpected success, want err %v", errNoHeader)
-	}
-	if !errors.Is(err, errNoHeader) {
-		t.Fatalf("ParseTheme() error = %v, want %v", err, errNoHeader)
+	if !errors.Is(err, ErrNoHeader) {
+		t.Fatalf("ParseTheme() error = %v, want %v", err, ErrNoHeader)
 	}
 }

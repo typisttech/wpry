@@ -20,7 +20,7 @@ func TestParseThemeFS(t *testing.T) {
 		fsys     fs.FS
 		want     Theme
 		wantPath string
-		wantErr  bool
+		wantErr  error
 	}{
 		{
 			name: "finds-main-style-css",
@@ -37,29 +37,29 @@ func TestParseThemeFS(t *testing.T) {
 			fsys: fstest.MapFS{
 				"style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
-			wantErr: true,
+			wantErr: ErrNoHeader,
 		},
 		{
 			name:    "empty-file",
 			fsys:    fstest.MapFS{"style.css": &fstest.MapFile{Data: []byte{}}},
-			wantErr: true,
+			wantErr: ErrNoHeader,
 		},
 		{
 			name: "no-style-css",
 			fsys: fstest.MapFS{
 				"not-style.css": &fstest.MapFile{Data: []byte("body { }")},
 			},
-			wantErr: true,
+			wantErr: ErrNoHeader,
 		},
 		{
 			name:    "no-files",
 			fsys:    fstest.MapFS{},
-			wantErr: true,
+			wantErr: ErrNoHeader,
 		},
 		{
 			name:    "read-dir-error",
-			fsys:    errReadDirFS{err: errors.New("boom")},
-			wantErr: true,
+			fsys:    errReadDirFS{err: fs.ErrPermission},
+			wantErr: fs.ErrPermission,
 		},
 		{
 			name: "with-max-workers-option",
@@ -77,20 +77,16 @@ func TestParseThemeFS(t *testing.T) {
 
 			got, gotPath, err := ParseThemeFS(t.Context(), tt.fsys)
 
-			if tt.wantErr && err == nil {
-				t.Fatal("TestParseThemeFS() unexpected success")
-			}
-
-			if !tt.wantErr && err != nil {
-				t.Fatalf("TestParseThemeFS() unexpected error: %v", err)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParseThemeFS() error = %v, want %v", err, tt.wantErr)
 			}
 
 			if gotPath != tt.wantPath {
-				t.Errorf("TestParseThemeFS() path = %q, want %q", gotPath, tt.wantPath)
+				t.Errorf("ParseThemeFS() path = %q, want %q", gotPath, tt.wantPath)
 			}
 
 			if diff := cmp.Diff(tt.want, got, cmpopts.EquateEmpty()); diff != "" {
-				t.Errorf("TestParseThemeFS() mismatch (-want +got):\n%s", diff)
+				t.Errorf("ParseThemeFS() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
