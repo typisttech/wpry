@@ -176,6 +176,9 @@ wpry /path/to/woocommerce.zip
 wpry /path/to/twentytwentynine.zip
 ```
 
+Use forward slashes (`/`) in ZIP paths. Duplicate names in the directory WPry scans
+can prevent parsing, even when the duplicate files contain no headers.
+
 Error result:
 
 ```json

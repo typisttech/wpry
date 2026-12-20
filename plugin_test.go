@@ -342,7 +342,7 @@ func TestParsePlugin_error(t *testing.T) {
 
 				_, err := ParsePlugin(f)
 
-				want := errNoHeader
+				want := ErrNoHeader
 				if err == nil {
 					t.Fatalf("ParsePlugin() unexpected success, want err %v", want)
 				}
@@ -359,15 +359,15 @@ func TestParsePlugin_unknownEncoding(t *testing.T) {
 
 	// Input that is invalid UTF-8 and unlikely to be decoded into valid
 	// UTF-8 by the fallback heuristics. Parser should continue and return
-	// errNoHeader rather than an encoding-specific error.
+	// ErrNoHeader rather than an encoding-specific error.
 	b := []byte{0x00, 0x80, 0x81, 0xFF}
 	r := bytes.NewReader(b)
 
 	_, err := ParsePlugin(r)
 	if err == nil {
-		t.Fatalf("ParsePlugin() unexpected success, want err %v", errNoHeader)
+		t.Fatalf("ParsePlugin() unexpected success, want err %v", ErrNoHeader)
 	}
-	if !errors.Is(err, errNoHeader) {
-		t.Fatalf("ParsePlugin() error = %v, want %v", err, errNoHeader)
+	if !errors.Is(err, ErrNoHeader) {
+		t.Fatalf("ParsePlugin() error = %v, want %v", err, ErrNoHeader)
 	}
 }

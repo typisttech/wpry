@@ -51,10 +51,12 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	type result struct {
 		plugin Plugin
 		path   string
-		err    error
 	}
 	out := make(chan result, 1)
 
+	// Only inspect failures after all workers have finished without a winner.
+	firstErr := ErrNoHeader
+	var once sync.Once
 	var wg sync.WaitGroup
 
 	paths := make(chan string)
@@ -64,29 +66,18 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 
 		ents, err := fs.ReadDir(fsys, ".")
 		if err != nil {
-			out <- result{err: err}
+			firstErr = fmt.Errorf("reading directory: %w", err)
 			return
 		}
-		var found bool
 		for _, ent := range ents {
-			if ent.IsDir() {
+			if ent.IsDir() || !strings.EqualFold(filepath.Ext(ent.Name()), ".php") {
 				continue
 			}
-			name := ent.Name()
-			if !strings.EqualFold(filepath.Ext(name), ".php") {
-				continue
-			}
-			found = true
-
 			select {
-			case paths <- name:
+			case paths <- ent.Name():
 			case <-wgCtx.Done():
 				return
 			}
-		}
-
-		if !found {
-			out <- result{err: errors.New("PHP files not found")}
 		}
 	})
 
@@ -101,6 +92,9 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 
 					p, err := parsePluginFile(fsys, path)
 					if err != nil {
+						if !errors.Is(err, ErrNoHeader) {
+							once.Do(func() { firstErr = fmt.Errorf("parsing %s: %w", path, err) })
+						}
 						continue
 					}
 
@@ -126,15 +120,13 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 
 	select {
 	case re, ok := <-out:
-		if !ok {
-			var zero Plugin
-			return zero, "", errors.New("main plugin PHP file not found")
+		if ok {
+			return re.plugin, re.path, nil
 		}
-		if re.err != nil {
-			var zero Plugin
-			return zero, "", re.err
+		if err := ctx.Err(); err != nil {
+			return Plugin{}, "", err
 		}
-		return re.plugin, re.path, nil
+		return Plugin{}, "", firstErr
 	case <-ctx.Done():
 		var zero Plugin
 		return zero, "", ctx.Err()

@@ -43,7 +43,7 @@ func ParseTheme(r io.Reader) (Theme, error) {
 
 	name := extractHeader(s, "theme_name")
 	if name == "" {
-		return Theme{}, errNoHeader
+		return Theme{}, ErrNoHeader
 	}
 
 	return Theme{
