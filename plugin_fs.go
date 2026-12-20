@@ -3,10 +3,10 @@ package wpry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 )
@@ -67,26 +67,15 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 			out <- result{err: err}
 			return
 		}
-		names := slices.Collect(func(yield func(string) bool) {
-			for _, ent := range ents {
-				if ent.IsDir() {
-					continue
-				}
-
-				name := ent.Name()
-				ext := filepath.Ext(name)
-				if !strings.EqualFold(ext, ".php") {
-					continue
-				}
-
-				if !yield(name) {
-					return
-				}
-			}
-		})
-
 		var found bool
-		for _, name := range names {
+		for _, ent := range ents {
+			if ent.IsDir() {
+				continue
+			}
+			name := ent.Name()
+			if !strings.EqualFold(filepath.Ext(name), ".php") {
+				continue
+			}
 			found = true
 
 			select {
@@ -110,16 +99,7 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 						return
 					}
 
-					f, err := fsys.Open(path)
-					if err != nil {
-						continue
-					}
-					defer f.Close()
-
-					p, err := ParsePlugin(f)
-					// Immediately close the file to free up resources to
-					// prevent cumulating resources until Go routine exit.
-					_ = f.Close()
+					p, err := parsePluginFile(fsys, path)
 					if err != nil {
 						continue
 					}
@@ -159,4 +139,13 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 		var zero Plugin
 		return zero, "", ctx.Err()
 	}
+}
+
+func parsePluginFile(fsys fs.FS, path string) (Plugin, error) {
+	f, err := fsys.Open(path)
+	if err != nil {
+		return Plugin{}, fmt.Errorf("opening %s: %w", path, err)
+	}
+	defer f.Close()
+	return ParsePlugin(f)
 }

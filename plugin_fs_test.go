@@ -228,3 +228,48 @@ func TestParsePluginFS_Cancellation(t *testing.T) {
 		}
 	})
 }
+
+type trackingFS struct {
+	fstest.MapFS
+
+	events []string
+}
+
+func (f *trackingFS) Open(name string) (fs.File, error) {
+	file, err := f.MapFS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	f.events = append(f.events, "open "+name)
+	return &trackedFile{file, func() { f.events = append(f.events, "close "+name) }}, nil
+}
+
+type trackedFile struct {
+	fs.File
+
+	closed func()
+}
+
+func (f *trackedFile) Close() error {
+	f.closed()
+	return f.File.Close()
+}
+
+func TestParsePluginFS_close(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := &trackingFS{MapFS: fstest.MapFS{"a.php": {}, "b.php": {Data: []byte("Plugin Name: Winner")}}}
+		_, path, err := ParsePluginFS(t.Context(), f, WithMaxWorkers(1))
+		if err != nil || path != "b.php" {
+			t.Fatalf("got %q, %v", path, err)
+		}
+		want := []string{"open a.php", "close a.php", "open b.php", "close b.php"}
+		if !slices.Equal(f.events, want) {
+			t.Errorf("at delivery: %v", f.events)
+		}
+		synctest.Wait()
+		if !slices.Equal(f.events, want) {
+			t.Errorf("after workers exited: %v", f.events)
+		}
+	})
+}
