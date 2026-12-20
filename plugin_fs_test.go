@@ -149,10 +149,10 @@ func TestParsePluginFS_candidateErrors(t *testing.T) {
 	tests := []struct {
 		name        string
 		fsys        fs.FS
-		wantErr     error
-		wantErrPath string
 		wantPath    string
 		wantName    string
+		wantErr     error
+		wantErrPath string
 	}{
 		{
 			name: "open failure",
