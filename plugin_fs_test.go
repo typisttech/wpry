@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -183,8 +182,11 @@ func TestParsePluginFS_candidateErrors(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParsePluginFS() error = %v, want %v", err, tt.wantErr)
 			}
-			if tt.wantErrPath != "" && !strings.Contains(err.Error(), tt.wantErrPath) {
-				t.Errorf("ParsePluginFS() error = %v, want path %q", err, tt.wantErrPath)
+			if tt.wantErrPath != "" {
+				pathErr, ok := errors.AsType[*fs.PathError](err)
+				if !ok || pathErr.Path != tt.wantErrPath {
+					t.Errorf("ParsePluginFS() error = %v, want *fs.PathError with path %q", err, tt.wantErrPath)
+				}
 			}
 			if path != tt.wantPath {
 				t.Errorf("ParsePluginFS() path = %q, want %q", path, tt.wantPath)
