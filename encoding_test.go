@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"io"
 	"reflect"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
@@ -85,5 +87,76 @@ func TestTryDecode_rejectsReplacementChar(t *testing.T) {
 
 	if ok {
 		t.Fatalf("tryDecode() unexpected success, got: %q", got)
+	}
+}
+
+func TestRead_headerBoundary(t *testing.T) { //nolint:gocognit,gocyclo
+	t.Parallel()
+
+	for _, kind := range []string{"Plugin", "Theme"} {
+		for _, tc := range []struct {
+			charset string
+			width   int
+			end     string
+		}{
+			{"UTF-8", 1, "😀"},
+			{"UTF-16LE", 2, "😀"},
+			{"UTF-16BE", 2, "😀"},
+			{"UTF-32LE", 4, "😀"},
+			{"UTF-32BE", 4, "\U0001D800"},
+			{"Windows1252", 1, "é"},
+		} {
+			t.Run(kind+"/"+tc.charset, func(t *testing.T) {
+				t.Parallel()
+
+				header := kind + " Name: Café\nDescription: "
+				encoded, err := io.ReadAll(encodeReader(t, strings.NewReader(header), tc.charset))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				size := 4
+				if tc.charset == "Windows1252" {
+					size = 1
+				}
+
+				for remaining := tc.width; remaining <= size; remaining += tc.width {
+					input := header + strings.Repeat(" ", (8192-len(encoded)-remaining)/tc.width) + tc.end
+					data, err := io.ReadAll(encodeReader(t, strings.NewReader(input), tc.charset))
+					if err != nil {
+						t.Fatal(err)
+					}
+					r := io.MultiReader(bytes.NewReader(data[:8192]), iotest.ErrReader(io.ErrUnexpectedEOF))
+					var name, desc string
+
+					if kind == "Plugin" {
+						p, e := ParsePlugin(r)
+						name, desc, err = p.Name, p.Description, e
+					} else {
+						th, e := ParseTheme(r)
+						name, desc, err = th.Name, th.Description, e
+					}
+
+					want := ""
+					if len(data) == 8192 {
+						want = tc.end
+					}
+
+					if err != nil || name != "Café" || desc != want {
+						t.Errorf("%d bytes left: got %q, %q, %v", remaining, name, desc, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestRead_ambiguousFinalByte(t *testing.T) {
+	t.Parallel()
+	// With an ASCII prefix, Windows-1252 é could start a split UTF-8 rune.
+	data := strings.Repeat(" ", 8191) + "\xe9"
+	got, err := read(strings.NewReader(data))
+	if err != nil || got != data[:8191] {
+		t.Errorf("read returned %d bytes, %v", len(got), err)
 	}
 }

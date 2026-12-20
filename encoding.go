@@ -2,6 +2,7 @@ package wpry
 
 import (
 	"bytes"
+	"encoding/binary"
 	"unicode"
 	"unicode/utf8"
 
@@ -102,4 +103,37 @@ func isBadRune(r rune) bool {
 	}
 
 	return false
+}
+
+// trimPartialRune discards only a possible split character at the read limit.
+// If the prefix is valid UTF-8, favor it over a legacy final byte that could
+// also start a UTF-8 sequence. We cannot disambiguate without reading ahead.
+func trimPartialRune(b []byte) []byte {
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe, 0, 0}), bytes.HasPrefix(b, []byte{0, 0, 0xfe, 0xff}):
+		return b
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}), bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		var order binary.ByteOrder = binary.BigEndian
+		if b[0] == 0xff {
+			order = binary.LittleEndian
+		}
+		if last := order.Uint16(b[len(b)-2:]); last >= 0xd800 && last <= 0xdbff {
+			return b[:len(b)-2]
+		}
+	default:
+		return trimPartialUTF8(b)
+	}
+	return b
+}
+
+func trimPartialUTF8(b []byte) []byte {
+	for i := len(b) - 1; i >= max(0, len(b)-utf8.UTFMax+1); i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) && utf8.Valid(b[:i]) {
+				return b[:i]
+			}
+			break
+		}
+	}
+	return b
 }
