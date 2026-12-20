@@ -1,5 +1,3 @@
-//go:build !race
-
 package wpry
 
 import (
@@ -11,7 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
-func TestParsePluginFS_FastestWins_Racing(t *testing.T) {
+func TestParsePluginFS_fastestWins(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
