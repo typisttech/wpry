@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/iotest"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -346,6 +347,15 @@ func TestParsePlugin_error(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestParsePlugin_readError(t *testing.T) {
+	t.Parallel()
+
+	_, err := ParsePlugin(iotest.ErrReader(io.ErrUnexpectedEOF))
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("ParsePlugin() error = %v, want %v", err, io.ErrUnexpectedEOF)
 	}
 }
 

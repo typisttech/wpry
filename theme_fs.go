@@ -45,7 +45,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 
 		f, err := fsys.Open(name)
 		if err != nil {
-			out <- result{err: fmt.Errorf("opening %s: %v", name, err)}
+			out <- result{err: fmt.Errorf("opening %s: %w", name, err)}
 			return
 		}
 		defer f.Close()

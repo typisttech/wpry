@@ -77,7 +77,7 @@ const headerLimit = 8 << 10 // 8 KiB
 func read(r io.Reader) (string, error) {
 	b, err := io.ReadAll(io.LimitReader(r, headerLimit))
 	if err != nil {
-		return "", fmt.Errorf("reading headers: %v", err)
+		return "", fmt.Errorf("reading headers: %w", err)
 	}
 
 	if len(b) == headerLimit {
