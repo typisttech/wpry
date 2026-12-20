@@ -134,24 +134,21 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 
 	select {
 	case re, ok := <-out:
-		if ok && re.err == nil {
-			return re.plugin, re.path, nil
-		}
-		if err := ctx.Err(); err != nil {
-			return Plugin{}, "", err
-		}
 		if ok {
-			return Plugin{}, "", re.err
+			return re.plugin, re.path, re.err
 		}
-		// The channel closes only after all workers have finished.
-		if candidateErr != nil {
-			return Plugin{}, "", candidateErr
-		}
-		return Plugin{}, "", fmt.Errorf("main plugin PHP file not found: %w", ErrNoHeader)
 	case <-ctx.Done():
-		var zero Plugin
-		return zero, "", ctx.Err()
+		return Plugin{}, "", ctx.Err()
 	}
+
+	// Cancellation can also cause the workers to finish and out to close.
+	if err := ctx.Err(); err != nil {
+		return Plugin{}, "", err
+	}
+	if candidateErr != nil {
+		return Plugin{}, "", candidateErr
+	}
+	return Plugin{}, "", fmt.Errorf("main plugin PHP file not found: %w", ErrNoHeader)
 }
 
 func parsePluginFile(fsys fs.FS, path string) (Plugin, error) {
