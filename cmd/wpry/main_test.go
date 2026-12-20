@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"slices"
 	"testing"
@@ -27,4 +30,18 @@ func TestScripts(t *testing.T) {
 		RequireExplicitExec: true,
 		RequireUniqueNames:  true,
 	})
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestRun_writeError(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"../../testdata/plugin-full.php", "missing.php"} {
+		err := run(t.Context(), []string{"wpry", path}, brokenWriter{}, io.Discard)
+		if !errors.Is(err, io.ErrClosedPipe) || (path == "missing.php" && !errors.Is(err, fs.ErrNotExist)) {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
 }
