@@ -4,6 +4,18 @@ exec wpry plugin.zip
 cmp stdout out.golden
 ! stderr .
 
+cp plugin.zip uppercase.ZIP
+exec wpry uppercase.ZIP
+
+cmp stdout out.golden
+! stderr .
+
+cp plugin.zip mixed-case.ZiP
+exec wpry mixed-case.ZiP
+
+cmp stdout out.golden
+! stderr .
+
 -- plugin.php --
 <?php
 /*
