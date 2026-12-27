@@ -1,0 +1,37 @@
+exec zip theme.zip example/style.css __MACOSX/._example
+exec wpry theme.zip
+cmp stdout out.golden
+! stderr .
+
+exec zip metadata-first.zip __MACOSX/._example example/style.css
+exec wpry metadata-first.zip
+cmp stdout out.golden
+! stderr .
+
+exec zip decoy-last.zip example/style.css __MACOSX/style.css
+exec wpry decoy-last.zip
+cmp stdout out.golden
+! stderr .
+
+exec zip decoy-first.zip __MACOSX/style.css example/style.css
+exec wpry decoy-first.zip
+cmp stdout out.golden
+! stderr .
+
+-- example/style.css --
+/*
+Theme Name: Example
+Version: 1.0
+*/
+
+-- __MACOSX/._example --
+metadata
+
+-- __MACOSX/style.css --
+/*
+Theme Name: Decoy
+Version: 3.0
+*/
+
+-- out.golden --
+{"file":"style.css","theme":{"name":"Example","version":"1.0"}}

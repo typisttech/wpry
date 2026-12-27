@@ -1,0 +1,14 @@
+exec zip metadata.zip __MACOSX/fake.php
+! exec wpry metadata.zip
+
+cmp stdout out.golden
+! stderr .
+
+-- __MACOSX/fake.php --
+<?php
+/*
+Plugin Name: Fake Plugin
+*/
+
+-- out.golden --
+{"error":"no header found"}

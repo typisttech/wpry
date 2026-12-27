@@ -1,0 +1,39 @@
+exec zip plugin.zip example/main.php __MACOSX/._example
+exec wpry plugin.zip
+cmp stdout out.golden
+! stderr .
+
+exec zip metadata-first.zip __MACOSX/._example example/main.php
+exec wpry metadata-first.zip
+cmp stdout out.golden
+! stderr .
+
+exec zip decoy-last.zip example/main.php __MACOSX/main.php
+exec wpry decoy-last.zip
+cmp stdout out.golden
+! stderr .
+
+exec zip decoy-first.zip __MACOSX/main.php example/main.php
+exec wpry decoy-first.zip
+cmp stdout out.golden
+! stderr .
+
+-- example/main.php --
+<?php
+/*
+Plugin Name: Example
+Version: 1.0
+*/
+
+-- __MACOSX/._example --
+metadata
+
+-- __MACOSX/main.php --
+<?php
+/*
+Plugin Name: Decoy
+Version: 3.0
+*/
+
+-- out.golden --
+{"file":"main.php","plugin":{"name":"Example","version":"1.0"}}
