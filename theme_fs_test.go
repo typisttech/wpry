@@ -39,6 +39,25 @@ func TestParseThemeFS(t *testing.T) {
 			wantPath: "style.css",
 		},
 		{
+			name: "prefers-exact-style-css",
+			fsys: fstest.MapFS{
+				"STYLE.CSS": {Data: []byte("/* Theme Name: Uppercase */")},
+				"style.css": {Data: []byte("/* Theme Name: Exact */")},
+			},
+			want:     Theme{Name: "Exact"},
+			wantPath: "style.css",
+		},
+		{
+			name: "uses-first-case-insensitive-match",
+			fsys: fstest.MapFS{
+				"STYLE.CSS":        {Data: []byte("/* Theme Name: Uppercase */")},
+				"Style.css":        {Data: []byte("/* Theme Name: Mixed case */")},
+				"style.css/nested": {},
+			},
+			want:     Theme{Name: "Uppercase"},
+			wantPath: "STYLE.CSS",
+		},
+		{
 			name: "no-header",
 			fsys: fstest.MapFS{
 				"style.css": &fstest.MapFile{Data: []byte("body { }")},

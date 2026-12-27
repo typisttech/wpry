@@ -7,9 +7,10 @@ import (
 	"strings"
 )
 
-// ParseThemeFS scans the main Stylesheet (style.css) under fsys (style.css) and
-// attempts to parse its headers. If successful, a [Theme] struct and its path
-// are returned. If no header is found, the error matches [ErrNoHeader].
+// ParseThemeFS parses the headers of style.css at the root of fsys. If no file
+// is named exactly style.css, it uses the first case-insensitive match in
+// directory order. If successful, it returns a [Theme] struct and its path. If
+// no header is found, the error matches [ErrNoHeader].
 func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 	type result struct {
 		theme Theme
@@ -27,17 +28,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 			return
 		}
 
-		var name string
-		for _, ent := range ents {
-			if ent.IsDir() {
-				continue
-			}
-			if strings.EqualFold(ent.Name(), "style.css") {
-				name = ent.Name()
-				break
-			}
-		}
-
+		name := findThemeStylesheet(ents)
 		if name == "" {
 			out <- result{err: fmt.Errorf("style.css not found: %w", ErrNoHeader)}
 			return
@@ -66,4 +57,21 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 		var zero Theme
 		return zero, "", ctx.Err()
 	}
+}
+
+func findThemeStylesheet(entries []fs.DirEntry) string {
+	var fallback string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if name == "style.css" {
+			return name
+		}
+		if fallback == "" && strings.EqualFold(name, "style.css") {
+			fallback = name
+		}
+	}
+	return fallback
 }
