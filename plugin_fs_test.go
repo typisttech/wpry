@@ -143,7 +143,7 @@ func (f candidateReadErrorFile) Read([]byte) (int, error) {
 	return 0, f.err
 }
 
-func TestParsePluginFS_candidateErrors(t *testing.T) {
+func TestParsePluginFS_CandidateErrors(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -223,7 +223,7 @@ func TestParsePluginFS_candidateErrors(t *testing.T) {
 	}
 }
 
-func TestParsePluginFS_multipleMatch(t *testing.T) {
+func TestParsePluginFS_MultipleMatch(t *testing.T) {
 	t.Parallel()
 
 	fsys := fstest.MapFS{
@@ -288,7 +288,7 @@ func (b blockingFS) unblockAll() {
 
 var _ fs.FS = blockingFS{}
 
-func TestParsePluginFS_cancellation(t *testing.T) {
+func TestParsePluginFS_Cancellation(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
@@ -360,7 +360,7 @@ func (f *trackedFile) Close() error {
 	return f.File.Close()
 }
 
-func TestParsePluginFS_close(t *testing.T) {
+func TestParsePluginFS_Close(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := &trackingFS{MapFS: fstest.MapFS{"a.php": {}, "b.php": {Data: []byte("Plugin Name: Winner")}}}

@@ -274,7 +274,7 @@ func TestParsePlugin(t *testing.T) {
 	}
 }
 
-func TestParsePlugin_utf8BOM(t *testing.T) {
+func TestParsePlugin_UTF8BOM(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -311,7 +311,7 @@ func TestParsePlugin_utf8BOM(t *testing.T) {
 	}
 }
 
-func TestParsePlugin_error(t *testing.T) {
+func TestParsePlugin_Error(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -350,7 +350,7 @@ func TestParsePlugin_error(t *testing.T) {
 	}
 }
 
-func TestParsePlugin_readError(t *testing.T) {
+func TestParsePlugin_ReadError(t *testing.T) {
 	t.Parallel()
 
 	_, err := ParsePlugin(iotest.ErrReader(io.ErrUnexpectedEOF))
@@ -359,7 +359,7 @@ func TestParsePlugin_readError(t *testing.T) {
 	}
 }
 
-func TestParsePlugin_unknownEncoding(t *testing.T) {
+func TestParsePlugin_UnknownEncoding(t *testing.T) {
 	t.Parallel()
 
 	// Input that is invalid UTF-8 and unlikely to be decoded into valid
