@@ -9,7 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
-func TestParsePluginFS_fastestWins(t *testing.T) {
+func TestParsePluginFS_FastestWins(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {

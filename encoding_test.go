@@ -61,7 +61,7 @@ func TestConvertToUTF8(t *testing.T) {
 	}
 }
 
-func TestConvertToUTF8_unrecognizedEncoding(t *testing.T) {
+func TestConvertToUTF8_UnrecognizedEncoding(t *testing.T) {
 	t.Parallel()
 
 	// Create an input that's invalid UTF-8 and unlikely to be decoded into
@@ -76,7 +76,7 @@ func TestConvertToUTF8_unrecognizedEncoding(t *testing.T) {
 	}
 }
 
-func TestTryDecode_rejectsReplacementChar(t *testing.T) {
+func TestTryDecode_RejectsReplacementChar(t *testing.T) {
 	t.Parallel()
 
 	// U+FFFD Replacement character sequence in UTF-8.
@@ -90,7 +90,7 @@ func TestTryDecode_rejectsReplacementChar(t *testing.T) {
 	}
 }
 
-func TestRead_headerBoundary(t *testing.T) { //nolint:gocognit,gocyclo
+func TestRead_HeaderBoundary(t *testing.T) { //nolint:gocognit,gocyclo
 	t.Parallel()
 
 	for _, kind := range []string{"Plugin", "Theme"} {
@@ -151,7 +151,7 @@ func TestRead_headerBoundary(t *testing.T) { //nolint:gocognit,gocyclo
 	}
 }
 
-func TestRead_ambiguousFinalByte(t *testing.T) {
+func TestRead_AmbiguousFinalByte(t *testing.T) {
 	t.Parallel()
 	// With an ASCII prefix, Windows-1252 é could start a split UTF-8 rune.
 	data := strings.Repeat(" ", 8191) + "\xe9"

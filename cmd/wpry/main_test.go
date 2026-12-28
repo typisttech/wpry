@@ -42,7 +42,7 @@ type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
-func TestRun_writeError(t *testing.T) {
+func TestRun_WriteError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -109,7 +109,7 @@ func TestFirstSuccess(t *testing.T) {
 	}
 }
 
-func TestFirstSuccess_timeout(t *testing.T) {
+func TestFirstSuccess_Timeout(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 0)
@@ -134,7 +134,7 @@ func (f unreadableFS) Open(name string) (fs.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
 }
 
-func TestRunDir_parseError(t *testing.T) {
+func TestRunDir_ParseError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -161,7 +161,7 @@ func TestRunDir_parseError(t *testing.T) {
 	}
 }
 
-func TestRunFile_openError(t *testing.T) {
+func TestRunFile_OpenError(t *testing.T) {
 	t.Parallel()
 
 	got := runFile(t.Context(), filepath.Join(t.TempDir(), "missing.php"))
@@ -171,7 +171,7 @@ func TestRunFile_openError(t *testing.T) {
 	}
 }
 
-func TestRun_invalidZipError(t *testing.T) {
+func TestRun_InvalidZipError(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "invalid.zip")
