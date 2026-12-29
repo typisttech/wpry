@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/typisttech/wpry"
 )
@@ -49,7 +50,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		switch {
 		case fi.IsDir():
 			res = runDir(ctx, os.DirFS(path), cfg)
-		case filepath.Ext(path) == ".zip":
+		case strings.EqualFold(filepath.Ext(path), ".zip"):
 			fsys, cleanup, err := openZipFS(path)
 			if err != nil {
 				res = result{Err: fmt.Errorf("invalid zip: %w", err)}
