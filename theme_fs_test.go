@@ -3,7 +3,9 @@ package wpry
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -18,6 +20,12 @@ func (errOpenFS) Open(name string) (fs.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
 }
 
+type caseInsensitiveFS struct{ fstest.MapFS }
+
+func (f caseInsensitiveFS) Open(name string) (fs.File, error) {
+	return f.MapFS.Open(strings.ToUpper(name))
+}
+
 func TestParseThemeFS(t *testing.T) {
 	t.Parallel()
 
@@ -27,6 +35,7 @@ func TestParseThemeFS(t *testing.T) {
 		want     Theme
 		wantPath string
 		wantErr  error
+		opts     []ParseOption
 	}{
 		{
 			name: "finds-main-style-css",
@@ -34,6 +43,7 @@ func TestParseThemeFS(t *testing.T) {
 				"not-style.css": &fstest.MapFile{Data: []byte("/* Theme Name: Foo */")},
 				"style.css":     &fstest.MapFile{Data: []byte("/* Theme Name: Bar */")},
 				"readme.txt":    &fstest.MapFile{Data: []byte("/* Theme Name: Baz */")},
+				"STYLE.CSS":     {Data: []byte("Theme Name: Uppercase")},
 			},
 			want:     Theme{Name: "Bar"},
 			wantPath: "style.css",
@@ -42,6 +52,7 @@ func TestParseThemeFS(t *testing.T) {
 			name: "no-header",
 			fsys: fstest.MapFS{
 				"style.css": &fstest.MapFile{Data: []byte("body { }")},
+				"STYLE.CSS": {Data: []byte("Theme Name: Uppercase")},
 			},
 			wantErr: ErrNoHeader,
 		},
@@ -70,7 +81,25 @@ func TestParseThemeFS(t *testing.T) {
 		{
 			name:    "open-style-css-error",
 			fsys:    errOpenFS{MapFS: fstest.MapFS{"style.css": &fstest.MapFile{}}},
-			wantErr: fs.ErrPermission,
+			wantErr: ErrNoHeader,
+		},
+		{
+			name:    "uppercase only",
+			fsys:    caseInsensitiveFS{fstest.MapFS{"STYLE.CSS": {Data: []byte("Theme Name: Uppercase")}}},
+			wantErr: ErrNoHeader,
+		},
+		{name: "mixed", fsys: fstest.MapFS{"Style.CSS": {Data: []byte("Theme Name: X")}}, wantErr: ErrNoHeader},
+		{
+			name:    "directory",
+			fsys:    fstest.MapFS{"style.css": {Mode: fs.ModeDir}, "STYLE.CSS": {Data: []byte("Theme Name: X")}},
+			wantErr: ErrNoHeader,
+		},
+		{name: "read error", fsys: candidateErrorFS{fstest.MapFS{"style.css": {}}}, wantErr: ErrNoHeader},
+		{
+			name:    "strict read error",
+			fsys:    candidateErrorFS{fstest.MapFS{"style.css": {}}},
+			wantErr: io.ErrUnexpectedEOF,
+			opts:    []ParseOption{WithStrictThemeErrors()},
 		},
 		{
 			name: "with-max-workers-option",
@@ -86,7 +115,7 @@ func TestParseThemeFS(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, gotPath, err := ParseThemeFS(t.Context(), tt.fsys)
+			got, gotPath, err := ParseThemeFS(t.Context(), tt.fsys, tt.opts...)
 
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParseThemeFS() error = %v, want %v", err, tt.wantErr)

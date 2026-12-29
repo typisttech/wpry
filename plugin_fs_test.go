@@ -125,7 +125,7 @@ func (f candidateErrorFS) Open(name string) (fs.File, error) {
 		return nil, err
 	}
 	switch name {
-	case "incomplete-read.php":
+	case "incomplete-read.php", "style.css":
 		return candidateReadErrorFile{file, io.ErrUnexpectedEOF}, nil
 	case "read-path-error.php":
 		return candidateReadErrorFile{file, &fs.PathError{Op: "read", Path: name, Err: io.ErrUnexpectedEOF}}, nil

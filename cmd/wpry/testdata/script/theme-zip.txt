@@ -4,6 +4,20 @@ exec wpry theme.zip
 cmp stdout out.golden
 ! stderr .
 
+exec mv style.css temporary.css
+exec mv temporary.css STYLE.CSS
+exec zip uppercase.zip STYLE.CSS
+! exec wpry uppercase.zip
+stdout '"error":"no header found"'
+! stderr .
+exec zip theme.zip STYLE.CSS
+exec wpry theme.zip
+cmp stdout out.golden
+! stderr .
+exec wpry STYLE.CSS
+stdout '"name":"Full Theme"'
+! stderr .
+
 -- style.css --
 /*
 Theme Name: Full Theme

@@ -143,7 +143,7 @@ func TestRunDir_ParseError(t *testing.T) {
 		wantErr error
 	}{
 		{name: "plugin", file: "plugin.php", wantErr: fs.ErrPermission},
-		{name: "theme", file: "style.css", wantErr: fs.ErrPermission},
+		{name: "theme", file: "style.css", wantErr: wpry.ErrNoHeader},
 	}
 
 	for _, tt := range tests {
