@@ -1,0 +1,119 @@
+name: WordPress Conformance Upgrade
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 6 * * 1'
+
+concurrency:
+  group: wordpress-conformance-upgrade
+  cancel-in-progress: false
+
+permissions: {}
+
+cache-mode: none
+
+jobs:
+  verify:
+    name: Verify upgrade
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    outputs:
+      versions: ${{ steps.update.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: update
+        name: Find updated WordPress conformance pins
+        shell: bash
+        run: |
+          ./conformance/update.py
+          git diff --exit-code HEAD -- . ':(exclude)conformance/versions.env'
+          if git diff --quiet HEAD -- conformance/versions.env; then
+            exit 0
+          fi
+          versions=$(base64 -w0 conformance/versions.env)
+          printf 'versions=%s\n' "$versions" >> "$GITHUB_OUTPUT"
+
+      - if: steps.update.outputs.versions != ''
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verify the proposed pins
+        if: steps.update.outputs.versions != ''
+        run: ./conformance/test.sh
+
+  propose:
+    name: Propose verified upgrade
+    needs: verify
+    if: needs.verify.outputs.versions != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TASTENDRUCK_CLIENT_ID }}
+          private-key: ${{ secrets.TASTENDRUCK_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open a pull request for the verified pins
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSIONS: ${{ needs.verify.outputs.versions }}
+        run: |
+          printf '%s' "$VERSIONS" | base64 --decode > conformance/versions.env
+          versions_blob=$(git hash-object conformance/versions.env)
+          proposal_heads=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name)
+              | select(.head.ref | startswith("automation/conformance-upgrade/")) | .head.sha')
+          while IFS= read -r proposal_head && [[ -n "$proposal_head" ]]; do
+            proposal_blob=$(gh api graphql \
+              -f query='query($owner: String!, $name: String!, $file: String!) {
+                repository(owner: $owner, name: $name) {
+                  object(expression: $file) { ... on Blob { oid } }
+                }
+              }' \
+              -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
+              -f file="$proposal_head:conformance/versions.env" \
+              --jq '.data.repository.object.oid // empty')
+            if [[ "$proposal_blob" == "$versions_blob" ]]; then
+              echo 'A WordPress conformance upgrade pull request already proposes these pins.'
+              exit 0
+            fi
+          done <<< "$proposal_heads"
+
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo 'main advanced during verification. Run the upgrade again against the new head.'
+            exit 0
+          fi
+
+          git add -- conformance/versions.env
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Update WordPress conformance versions'
+
+          branch="automation/conformance-upgrade/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          # An empty expected value requires the proposal branch to be new.
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title 'Update WordPress conformance versions' \
+            --body 'The offline WordPress conformance suite passed with these updated pins. Please review the version changes before merging.'
