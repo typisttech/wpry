@@ -40,6 +40,7 @@
 - Parse WordPress theme headers from `style.css`
 - Parse unzipped plugin and theme directories
 - Parse plugin and theme zip archives (CLI only)
+- Automatic plugin discovery returns the first valid header in filename order from non-hidden files ending in `.php` at the selected level; explicit file paths remain supported.
 - Normalize CR and CRLF line endings
 - Apply best-effort decoding (in order):
     1. If input is already valid UTF-8, return it (strip UTF-8 BOM if present)

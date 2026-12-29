@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"maps"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -68,7 +67,11 @@ func TestParsePluginFS(t *testing.T) {
 		{
 			name: "no-php-files",
 			fsys: fstest.MapFS{
-				"readme.txt": &fstest.MapFile{Data: []byte("<?php // Plugin Name: Foo")},
+				"readme.txt":      &fstest.MapFile{Data: []byte("<?php // Plugin Name: Foo")},
+				"UPPER.PHP":       {Data: []byte("Plugin Name: Upper")},
+				"mixed.PhP":       {Data: []byte("Plugin Name: Mixed")},
+				".hidden.php":     {Data: []byte("Plugin Name: Hidden")},
+				"nested/main.php": {Data: []byte("Plugin Name: Nested")},
 			},
 			wantErr: ErrNoHeader,
 		},
@@ -200,7 +203,7 @@ func TestParsePluginFS_CandidateErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, path, err := ParsePluginFS(t.Context(), tt.fsys, WithMaxWorkers(1))
+			got, path, err := ParsePluginFS(t.Context(), tt.fsys, WithMaxWorkers(4))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParsePluginFS() error = %v, want %v", err, tt.wantErr)
 			}
@@ -234,25 +237,11 @@ func TestParsePluginFS_MultipleMatch(t *testing.T) {
 		"qux.php":        &fstest.MapFile{Data: []byte("<?php // Plugin Name: Qux")},
 	}
 
-	got, gotPath, err := ParsePluginFS(t.Context(), fsys, WithMaxWorkers(1))
-	if err != nil {
-		t.Fatalf("ParsePluginFS() unexpected error: %v", err)
-	}
-
-	wants := map[string]Plugin{
-		"foo.php": {Name: "Foo"},
-		"bar.php": {Name: "Bar"},
-		"baz.php": {Name: "Baz"},
-		"qux.php": {Name: "Qux"},
-	}
-
-	want, ok := wants[gotPath]
-	if !ok {
-		t.Fatalf("ParsePluginFS() unexpected path: %q, want one of %q", gotPath, slices.Sorted(maps.Keys(wants)))
-	}
-
-	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
-		t.Errorf("ParsePluginFS() mismatch (-want +got):\n%s", diff)
+	for _, workers := range []int{0, 1, 2, 4} {
+		got, gotPath, err := ParsePluginFS(t.Context(), fsys, WithMaxWorkers(workers))
+		if err != nil || gotPath != "bar.php" || got.Name != "Bar" {
+			t.Errorf("workers %d: got (%+v, %q, %v), want Bar in bar.php", workers, got, gotPath, err)
+		}
 	}
 }
 
@@ -282,7 +271,11 @@ func (b blockingFS) block(name string) {
 
 func (b blockingFS) unblockAll() {
 	for _, ch := range b.blocks {
-		close(ch)
+		select {
+		case <-ch:
+		default:
+			close(ch)
+		}
 	}
 }
 
