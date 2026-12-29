@@ -10,21 +10,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/typisttech/wpry"
 )
 
 func main() {
-	ctx := context.Background()
-
-	err := run(ctx, os.Args, os.Stdout, os.Stderr)
-	if errors.Is(err, errUsage) {
-		os.Exit(2)
-	}
-	if err != nil {
-		os.Exit(1)
-	}
+	os.Exit(run(context.Background(), os.Args, os.Stdout, os.Stderr))
 }
 
 type result struct {
@@ -34,15 +27,48 @@ type result struct {
 	Err    error       `json:"-"`
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	path, cfg, err := parseInput(args, stderr)
-	if errors.Is(err, flag.ErrHelp) {
-		return nil
-	}
-	if err != nil {
-		return err
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	var cfg config
+	flags := newFlagSet(args[0], stderr, &cfg)
+	version := flags.Bool("version", false, "Print version")
+	flags.BoolVar(version, "v", false, "Print version")
+
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
 	}
 
+	if *version {
+		printVersion(flags.Output())
+		return 0
+	}
+
+	if flags.NArg() != 1 {
+		fmt.Fprintf(stderr, "invalid positional arguments count: got %d, want %d\n", flags.NArg(), 1)
+		flags.Usage()
+		return 2
+	}
+
+	path := flags.Arg(0)
+	if path == "" {
+		fmt.Fprintf(stderr, "invalid value %q for path\n", path)
+		flags.Usage()
+		return 2
+	}
+
+	if cfg.parallel < 1 {
+		cfg.parallel = runtime.GOMAXPROCS(0)
+	}
+
+	if err := runPath(ctx, path, cfg, stdout); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runPath(ctx context.Context, path string, cfg config, stdout io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, cfg.timeout)
 	defer cancel()
 

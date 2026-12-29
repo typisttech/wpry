@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -40,19 +39,15 @@ type config struct {
 	timeout  time.Duration
 }
 
-var errUsage = errors.New("invalid invocation")
-
-func parseInput(args []string, stderr io.Writer) (string, config, error) {
-	var cfg config
-
-	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+func newFlagSet(name string, stderr io.Writer, cfg *config) *flag.FlagSet {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 
 	flags.Usage = func() {
 		w := flags.Output()
 
 		fmt.Fprintln(w, "USAGE:")
-		fmt.Fprintf(w, "  %s [<flags>...] <path>\n", args[0])
+		fmt.Fprintf(w, "  %s [<flags>...] <path>\n", name)
 
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "FLAGS:")
@@ -61,22 +56,22 @@ func parseInput(args []string, stderr io.Writer) (string, config, error) {
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "EXAMPLES:")
 		fmt.Fprintln(w, "  # Parse a plugin main file")
-		fmt.Fprintf(w, "  $ %s /path/to/index.php\n", args[0])
+		fmt.Fprintf(w, "  $ %s /path/to/index.php\n", name)
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "  # Parse a theme main stylesheet")
-		fmt.Fprintf(w, "  $ %s /path/to/style.css\n", args[0])
+		fmt.Fprintf(w, "  $ %s /path/to/style.css\n", name)
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "  # Parse an unzipped plugin")
-		fmt.Fprintf(w, "  $ %s /path/to/wp-content/plugins/woocommerce\n", args[0])
+		fmt.Fprintf(w, "  $ %s /path/to/wp-content/plugins/woocommerce\n", name)
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "  # Parse an unzipped theme")
-		fmt.Fprintf(w, "  $ %s /path/to/wp-content/themes/twentytwentynine\n", args[0])
+		fmt.Fprintf(w, "  $ %s /path/to/wp-content/themes/twentytwentynine\n", name)
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "  # Parse a plugin zip")
-		fmt.Fprintf(w, "  $ %s /path/to/woocommerce.zip\n", args[0])
+		fmt.Fprintf(w, "  $ %s /path/to/woocommerce.zip\n", name)
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "  # Parse a theme zip")
-		fmt.Fprintf(w, "  $ %s /path/to/twentytwentynine.zip\n", args[0])
+		fmt.Fprintf(w, "  $ %s /path/to/twentytwentynine.zip\n", name)
 
 		fmt.Fprint(w, ads)
 	}
@@ -98,43 +93,7 @@ If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
 		"If the parser runs longer than duration `d`, abort.",
 	)
 
-	var ver bool
-	flags.BoolVar(&ver, "version", false, "Print version")
-	flags.BoolVar(&ver, "v", false, "Print version")
-
-	err := flags.Parse(args[1:])
-	if errors.Is(err, flag.ErrHelp) {
-		return "", cfg, flag.ErrHelp
-	}
-
-	if err != nil {
-		return "", cfg, errUsage
-	}
-
-	if ver {
-		printVersion(flags.Output())
-		return "", cfg, flag.ErrHelp
-	}
-
-	if cfg.parallel < 1 {
-		cfg.parallel = runtime.GOMAXPROCS(0)
-	}
-
-	positional := flags.Args()
-	if len(positional) != 1 {
-		fmt.Fprintf(stderr, "invalid positional arguments count: got %d, want %d\n", len(positional), 1)
-		flags.Usage()
-		return "", cfg, errUsage
-	}
-
-	path := positional[0]
-	if path == "" {
-		fmt.Fprintf(stderr, "invalid value %q for path\n", path)
-		flags.Usage()
-		return "", cfg, errUsage
-	}
-
-	return path, cfg, nil
+	return flags
 }
 
 func printVersion(w io.Writer) {
