@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -30,8 +29,8 @@ func WithMaxWorkers(n int) ParseOption {
 
 // ParsePluginFS scans the provided filesystem for PHP files and attempts to
 // parse each file as a WordPress plugin main file. The first successfully
-// parsed [Plugin] and its path are returned. Parsing is performed concurrently
-// using worker goroutines. If no file parses successfully, cancellation or a
+// parsed [Plugin] in filename order and its path are returned. Parsing runs
+// concurrently in worker goroutines. On failure, cancellation or a
 // directory read error is returned when applicable. Otherwise, the first
 // candidate open or read error is returned with its path. If there are no
 // such errors and no header is found, the error matches [ErrNoHeader].
@@ -62,7 +61,12 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	var candidateOnce sync.Once
 	var candidateErr error
 
-	paths := make(chan string)
+	type candidate struct {
+		path     string
+		previous <-chan struct{}
+		done     chan struct{}
+	}
+	paths := make(chan candidate)
 
 	wg.Go(func() {
 		defer close(paths)
@@ -73,18 +77,22 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 			return
 		}
 		var found bool
+		previous := make(chan struct{})
+		close(previous)
 		for _, ent := range ents {
 			if ent.IsDir() {
 				continue
 			}
 			name := ent.Name()
-			if !strings.EqualFold(filepath.Ext(name), ".php") {
+			if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".php") {
 				continue
 			}
 			found = true
 
+			done := make(chan struct{})
 			select {
-			case paths <- name:
+			case paths <- candidate{path: name, previous: previous, done: done}:
+				previous = done
 			case <-wgCtx.Done():
 				return
 			}
@@ -99,21 +107,28 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 		wg.Go(func() {
 			for {
 				select {
-				case path, ok := <-paths:
+				case c, ok := <-paths:
 					if !ok {
 						return
 					}
 
-					p, err := parsePluginFile(fsys, path)
+					p, err := parsePluginFile(fsys, c.path)
+					// Publish only after every preceding candidate has failed.
+					select {
+					case <-c.previous:
+					case <-wgCtx.Done():
+						return
+					}
 					if err != nil {
 						if !errors.Is(err, ErrNoHeader) {
 							candidateOnce.Do(func() { candidateErr = err })
 						}
+						close(c.done)
 						continue
 					}
 
 					select {
-					case out <- result{plugin: p, path: path}:
+					case out <- result{plugin: p, path: c.path}:
 						// Signal other WaitGroup routines to stop.
 						cancel()
 						return

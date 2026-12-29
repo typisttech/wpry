@@ -16,6 +16,21 @@ exec wpry mixed-case.ZiP
 cmp stdout out.golden
 ! stderr .
 
+cp plugin.php UPPER.PHP
+cp plugin.php .hidden.php
+exec zip filtered.zip UPPER.PHP .hidden.php
+! exec wpry filtered.zip
+stdout '"error":"no header found"'
+! stderr .
+cp plugin.php a.php
+exec zip ordered.zip plugin.php a.php
+exec wpry -parallel 2 ordered.zip
+stdout '"file":"a.php"'
+! stderr .
+exec wpry UPPER.PHP
+stdout '"name":"Full Plugin"'
+! stderr .
+
 -- plugin.php --
 <?php
 /*
