@@ -12,6 +12,8 @@
 - For non-trivial changes, also run `golangci-lint run`
 
 ## Gotchas
+- For header discovery, error handling, API changes or WordPress comparisons, read the [compatibility target](docs/wordpress-compatibility.md).
+- When changing ZIP entry handling, package root selection, or reported ZIP paths, read [ADR 0002](docs/adr/0002-match-wordpress-zip-header-selection.md). For ZIP filesystem changes, see [why WPry keeps Afero](docs/adr/0001-keep-afero-for-zip-scanning.md).
 - CLI script tests live in `cmd/wpry/testdata/script/*.txt` and the zip scenarios shell out to `zip`.
 - Preserve fixture line endings in `testdata/`; `.editorconfig` forces CR and CRLF for specific parser fixtures.
 - `.golangci.yml` uses strict `depguard`: non-test code is limited to stdlib, `golang.org/x`, `github.com/spf13/afero`, and this module. Tests must not add `testify`; use stdlib or `github.com/google/go-cmp/cmp`.
