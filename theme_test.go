@@ -2,7 +2,6 @@ package wpry
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -310,10 +309,11 @@ func TestParseTheme_UnknownEncoding(t *testing.T) {
 func TestParseTheme_StatusAndUpdateURI(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
-		name, headers, want string
+		name, headers string
+		want          Theme
 	}{
-		{"present", "Status: private\nUpdate URI: false", `{"name":"Example","status":"private","update_uri":"false"}`},
-		{"absent", "", `{"name":"Example"}`},
+		{"present", "Status: private\nUpdate URI: false", Theme{Name: "Example", Status: "private", UpdateURI: "false"}},
+		{"absent", "", Theme{Name: "Example"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -321,12 +321,8 @@ func TestParseTheme_StatusAndUpdateURI(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wire, err := json.Marshal(got)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(wire) != tt.want {
-				t.Errorf("JSON = %s, want %s", wire, tt.want)
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("ParseTheme() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
