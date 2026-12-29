@@ -69,7 +69,7 @@ func TestRun_WriteError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if code := run(t.Context(), []string{"wpry", tt.path}, brokenWriter{}, io.Discard); code != 1 {
+			if code := run([]string{"wpry", tt.path}, brokenWriter{}, io.Discard); code != 1 {
 				t.Errorf("run() exit code = %d, want 1", code)
 			}
 			err := runPath(t.Context(), tt.path, config{parallel: 1, timeout: time.Minute}, brokenWriter{})
@@ -185,7 +185,7 @@ func TestRun_InvalidZipError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code := run(t.Context(), []string{"wpry", path}, io.Discard, io.Discard); code != 1 {
+	if code := run([]string{"wpry", path}, io.Discard, io.Discard); code != 1 {
 		t.Errorf("run() exit code = %d, want 1", code)
 	}
 	got := runPath(t.Context(), path, config{parallel: 1, timeout: time.Minute}, io.Discard)
@@ -218,7 +218,7 @@ func TestRun_Usage(t *testing.T) {
 
 			for range 2 {
 				var stdout, stderr bytes.Buffer
-				code := run(t.Context(), append([]string{"wpry"}, tt.args...), &stdout, &stderr)
+				code := run(append([]string{"wpry"}, tt.args...), &stdout, &stderr)
 				if code != tt.wantCode {
 					t.Errorf("run() exit code = %d, want %d", code, tt.wantCode)
 				}

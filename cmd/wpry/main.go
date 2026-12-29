@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	os.Exit(run(context.Background(), os.Args, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args, os.Stdout, os.Stderr))
 }
 
 type result struct {
@@ -28,7 +28,7 @@ type result struct {
 	Err    error       `json:"-"`
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func run(args []string, stdout, stderr io.Writer) int {
 	var cfg config
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -80,7 +80,7 @@ If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
 		cfg.parallel = runtime.GOMAXPROCS(0)
 	}
 
-	if err := runPath(ctx, path, cfg, stdout); err != nil {
+	if err := runPath(context.Background(), path, cfg, stdout); err != nil {
 		return 1
 	}
 	return 0
