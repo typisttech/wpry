@@ -1,0 +1,72 @@
+# WordPress header compatibility
+
+These decisions define the target for WPry. Some changes still need
+implementation. A successful scan identifies a header. It says nothing about
+the integrity of the whole archive, PHP requirements or theme dependencies.
+
+## Reference environment
+
+Use the latest stable WordPress core release with its default configuration
+on Linux and the latest stable PHP version that release officially supports.
+Enable ZipArchive. Use an empty, writable extraction directory with enough
+disk space. Exclude third-party hooks and filters. A single reference
+environment keeps results consistent across hosts.
+
+Pin the WordPress revision, PHP and libzip versions for each comparison.
+Propose upgrades automatically and verify the results before adopting them.
+Keep WPry a standalone Go executable. Only the comparison suite needs PHP.
+
+## File selection
+
+Apply the same discovery rules in the library and CLI. For a ZIP, first
+determine the [package root and file contents](adr/0002-match-wordpress-zip-header-selection.md).
+For a directory, scan the directory the caller selected. Search only that level.
+
+- For plugins, use the reference environment's `glob('*.php')` order.
+  Skip dotfiles and uppercase extensions. Return the first valid plugin in
+  that order even if a later candidate finishes parsing first.
+- For themes, look for the exact name `style.css`. A case variant can contain
+  a different header.
+- When a directory candidate is unreadable, continue plugin discovery or
+  treat the theme header as absent. For an explicit file, bypass discovery
+  filters and report read failures to the caller.
+- The CLI may return either result when both package types succeed. Each
+  parser must independently select the file WordPress would read.
+
+## Safety and errors
+
+During automatic discovery, the CLI may follow a symbolic link only to a
+regular file within the selected directory. An external link could expose
+unrelated data. Opening a named pipe can block indefinitely. Callers who
+supply an `fs.FS` must enforce containment because a virtual filesystem can
+hide the destination of a link. Callers can select an outside file explicitly.
+
+Prefer safe processing when WordPress behavior would expose files or exhaust
+resources. For each intentional exception, obtain maintainer approval and
+record the reason, an example and a regression test in the relevant decision
+record and user documentation.
+
+Distinguish invalid archives, unsupported features, resource limits, missing
+headers and I/O failures. Make applicable errors identifiable in Go without
+matching text. Keep existing CLI exit codes so shell scripts continue to work.
+WPry can use its own messages and omit PHP warnings.
+
+## API changes
+
+WordPress compatibility takes priority over previous WPry behavior. Public
+Go signatures may change. Follow semantic versioning and include migration
+guidance for breaking changes in the release notes. Document changes to
+reported paths and header selection even when signatures stay the same.
+
+## Verification
+
+Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy
+a minimal deterministic regression test. Share fixtures across plugins and
+themes when both are affected. Generate archives in tests unless the structure
+requires a binary fixture.
+
+Prepare the pinned WordPress environment before testing. Run comparisons
+offline in a separate CI job when relevant code, fixtures or the environment
+change. Compare archive acceptance within the [scan limits](adr/0002-match-wordpress-zip-header-selection.md#scan-limits),
+the selected file and its contents. Check WPry's reported path separately.
+Run bounded differential fuzzing on a schedule so routine CI stays predictable.
