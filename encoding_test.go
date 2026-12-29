@@ -76,17 +76,40 @@ func TestConvertToUTF8_UnrecognizedEncoding(t *testing.T) {
 	}
 }
 
-func TestTryDecode_RejectsReplacementChar(t *testing.T) {
+func TestTryDecode(t *testing.T) {
 	t.Parallel()
 
-	// U+FFFD Replacement character sequence in UTF-8.
-	content := []byte{0xff, 0xfe, 0xff}
-	dec := encoding.Nop.NewDecoder()
+	tests := []struct {
+		name    string
+		content string
+		wantOK  bool
+	}{
+		{name: "valid Unicode and whitespace", content: "Café 😀\t\r\n", wantOK: true},
+		{name: "invalid UTF-8", content: "\xff\xfe\xff"},
+		{name: "replacement rune", content: "Caf\uFFFD"},
+		{name: "NUL", content: "foo\x00bar"},
+		{name: "noncharacter range beginning", content: "\uFDD0"},
+		{name: "noncharacter range end", content: "\uFDEF"},
+		{name: "plane-end noncharacter", content: "\U0001FFFE"},
+		{name: "final noncharacter", content: "\U0010FFFF"},
+		{name: "unexpected control", content: "foo\x01bar"},
+	}
 
-	got, ok := tryDecode(dec, content)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if ok {
-		t.Fatalf("tryDecode() unexpected success, got: %q", got)
+			got, ok := tryDecode(encoding.Nop.NewDecoder(), []byte(tt.content))
+			if ok != tt.wantOK {
+				t.Fatalf("tryDecode() = (%q, %t), want success %t", got, ok, tt.wantOK)
+			}
+			if ok && string(got) != tt.content {
+				t.Errorf("tryDecode() = %q, want %q", got, tt.content)
+			}
+			if !ok && got != nil {
+				t.Errorf("tryDecode() = %q on failure, want nil", got)
+			}
+		})
 	}
 }
 
