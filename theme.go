@@ -23,6 +23,8 @@ type Theme struct {
 	DomainPath  string `json:"domain_path,omitempty"`
 	Tags        string `json:"tags,omitempty"`
 	Template    string `json:"template,omitempty"`
+	Status      string `json:"status,omitempty"`
+	UpdateURI   string `json:"update_uri,omitempty"`
 }
 
 // ParseTheme reads from r and attempts to extract WordPress theme headers. If a
@@ -62,5 +64,7 @@ func ParseTheme(r io.Reader) (Theme, error) {
 		TestedUpTo:  extractHeader(s, "tested_up_to"),
 		Tags:        extractHeader(s, "tags"),
 		Template:    extractHeader(s, "template"),
+		Status:      extractHeader(s, "status"),
+		UpdateURI:   extractHeader(s, "update_uri"),
 	}, nil
 }

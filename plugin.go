@@ -118,6 +118,7 @@ var regexps = map[string]*regexp.Regexp{ //nolint:gochecknoglobals
 	"tags":         regexp.MustCompile(patternHead + regexp.QuoteMeta("Tags") + patternTail),
 	"tested_up_to": regexp.MustCompile(patternHead + regexp.QuoteMeta("Tested up to") + patternTail),
 	"template":     regexp.MustCompile(patternHead + regexp.QuoteMeta("Template") + patternTail),
+	"status":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Status") + patternTail),
 }
 
 // extractHeader searches s for a header using a regular expression and returns

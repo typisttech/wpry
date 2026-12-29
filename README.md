@@ -162,6 +162,10 @@ wpry /path/to/style.css
 }
 ```
 
+Theme results also expose the optional WordPress `Status` and `Update URI`
+headers as `status` and `update_uri` JSON strings. Empty or absent headers
+are omitted.
+
 Parse a directory:
 
 ```bash
