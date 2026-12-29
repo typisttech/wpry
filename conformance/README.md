@@ -70,8 +70,8 @@ before updating expectations.
 ## Upgrade the reference environment
 
 The [weekly workflow](../.github/workflows/conformance-upgrade.yml) runs
-`./conformance/update.py` on main. The script needs Python 3 and Docker
-Buildx. It checks the WordPress release API, the WordPress PHP support
+the [Go updater](cmd/update) on main. It uses Docker Buildx and checks
+the WordPress release API, the WordPress PHP support
 table and PHP's stable releases, then inspects the official WordPress
 image and records its digest and libzip version. If the image lags a
 release, rerun the workflow once the matching image is available.
@@ -84,5 +84,10 @@ and leaves the earlier one for maintainers to review or close.
 
 Review the pin changes and the
 [conformance job](../.github/workflows/conformance.yml) on the pull
-request before merging. To check a candidate locally, run the updater
-and then `./conformance/test.sh`.
+request before merging. To check a candidate locally, run these commands
+from the repository root.
+
+```sh
+go -C conformance run ./cmd/update
+./conformance/test.sh
+```

@@ -28,23 +28,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - id: update
         name: Find updated WordPress conformance pins
         shell: bash
         run: |
-          ./conformance/update.py
+          go -C conformance run ./cmd/update
           git diff --exit-code HEAD -- . ':(exclude)conformance/versions.env'
           if git diff --quiet HEAD -- conformance/versions.env; then
             exit 0
           fi
           versions=$(base64 -w0 conformance/versions.env)
           printf 'versions=%s\n' "$versions" >> "$GITHUB_OUTPUT"
-
-      - if: steps.update.outputs.versions != ''
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
 
       - name: Verify the proposed pins
         if: steps.update.outputs.versions != ''
@@ -84,6 +83,8 @@ jobs:
             --jq '.[] | select(.head.repo.full_name == .base.repo.full_name)
               | select(.head.ref | startswith("automation/conformance-upgrade/")) | .head.sha')
           while IFS= read -r proposal_head && [[ -n "$proposal_head" ]]; do
+            # The query uses literal GraphQL variables whose values are passed below.
+            # shellcheck disable=SC2016
             proposal_blob=$(gh api graphql \
               -f query='query($owner: String!, $name: String!, $file: String!) {
                 repository(owner: $owner, name: $name) {
