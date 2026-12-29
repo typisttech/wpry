@@ -2,15 +2,24 @@ package wpry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
-	"strings"
 )
 
-// ParseThemeFS scans the main Stylesheet (style.css) under fsys (style.css) and
-// attempts to parse its headers. If successful, a [Theme] struct and its path
-// are returned. If no header is found, the error matches [ErrNoHeader].
-func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
+// ParseThemeFS scans the exact style.css entry in fsys. If successful, a
+// [Theme] struct and its path are returned. A missing, invalid or unreadable
+// stylesheet matches [ErrNoHeader], unless [WithStrictThemeErrors] is set
+// for candidate I/O failures.
+func ParseThemeFS(ctx context.Context, fsys fs.FS, opts ...ParseOption) (Theme, string, error) {
+	var po parseOptions
+	for _, opt := range opts {
+		opt(&po)
+	}
+	return parseThemeFS(ctx, fsys, po)
+}
+
+func parseThemeFS(ctx context.Context, fsys fs.FS, po parseOptions) (Theme, string, error) {
 	type result struct {
 		theme Theme
 		path  string
@@ -32,7 +41,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 			if ent.IsDir() {
 				continue
 			}
-			if strings.EqualFold(ent.Name(), "style.css") {
+			if ent.Name() == "style.css" {
 				name = ent.Name()
 				break
 			}
@@ -45,14 +54,14 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 
 		f, err := fsys.Open(name)
 		if err != nil {
-			out <- result{err: fmt.Errorf("opening %s: %w", name, err)}
+			out <- result{err: themeCandidateError(po, fmt.Errorf("opening %s: %w", name, err))}
 			return
 		}
 		defer f.Close()
 
 		t, err := ParseTheme(f)
 		if err != nil {
-			out <- result{err: err}
+			out <- result{err: themeCandidateError(po, err)}
 			return
 		}
 
@@ -66,4 +75,11 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 		var zero Theme
 		return zero, "", ctx.Err()
 	}
+}
+
+func themeCandidateError(po parseOptions, err error) error {
+	if po.strictThemeErrors || errors.Is(err, ErrNoHeader) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrNoHeader, err)
 }

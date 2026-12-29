@@ -58,7 +58,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			}
 			defer func() { _ = cleanup() }()
 
-			res = runDir(ctx, fsys, cfg)
+			res = runDir(ctx, fsys, cfg, wpry.WithStrictThemeErrors())
 		default:
 			res = runFile(ctx, path)
 		}
@@ -80,13 +80,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return render(stdout, re)
 }
 
-func runDir(ctx context.Context, fsys fs.FS, cfg config) result {
+func runDir(ctx context.Context, fsys fs.FS, cfg config, opts ...wpry.ParseOption) result {
 	plugin := func(ctx context.Context) result {
 		p, pp, err := wpry.ParsePluginFS(ctx, fsys, wpry.WithMaxWorkers(cfg.parallel))
 		return result{Plugin: p, File: pp, Err: err}
 	}
 	theme := func(ctx context.Context) result {
-		t, tp, err := wpry.ParseThemeFS(ctx, fsys)
+		t, tp, err := wpry.ParseThemeFS(ctx, fsys, opts...)
 		return result{Theme: t, File: tp, Err: err}
 	}
 

@@ -39,6 +39,8 @@
 - Parse WordPress plugin headers from PHP files
 - Parse WordPress theme headers from `style.css`
 - Parse unzipped plugin and theme directories
+  - Automatic theme discovery requires exactly `style.css`; an unreadable stylesheet is treated as absent. Explicit file paths remain supported.
+  - Library migration: `ParseThemeFS` now accepts optional parse options; callers scanning archives can use `WithStrictThemeErrors()` to preserve candidate I/O errors.
 - Parse plugin and theme zip archives (CLI only)
 - Normalize CR and CRLF line endings
 - Apply best-effort decoding (in order):

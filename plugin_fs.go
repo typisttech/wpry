@@ -15,7 +15,8 @@ import (
 type ParseOption func(*parseOptions)
 
 type parseOptions struct {
-	maxWorkers int
+	maxWorkers        int
+	strictThemeErrors bool
 }
 
 // WithMaxWorkers sets the maximum number of worker goroutines will be used when
@@ -26,6 +27,12 @@ func WithMaxWorkers(n int) ParseOption {
 	return func(o *parseOptions) {
 		o.maxWorkers = n
 	}
+}
+
+// WithStrictThemeErrors preserves theme candidate I/O failures.
+// Use for archive filesystems, where a read failure may indicate corruption.
+func WithStrictThemeErrors() ParseOption {
+	return func(o *parseOptions) { o.strictThemeErrors = true }
 }
 
 // ParsePluginFS scans the provided filesystem for PHP files and attempts to
