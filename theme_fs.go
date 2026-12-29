@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 )
 
 // ParseThemeFS scans the exact style.css entry in fsys. If successful, a
@@ -16,10 +17,7 @@ func ParseThemeFS(ctx context.Context, fsys fs.FS, opts ...ParseOption) (Theme, 
 	for _, opt := range opts {
 		opt(&po)
 	}
-	return parseThemeFS(ctx, fsys, po)
-}
 
-func parseThemeFS(ctx context.Context, fsys fs.FS, po parseOptions) (Theme, string, error) {
 	type result struct {
 		theme Theme
 		path  string
@@ -36,18 +34,10 @@ func parseThemeFS(ctx context.Context, fsys fs.FS, po parseOptions) (Theme, stri
 			return
 		}
 
-		var name string
-		for _, ent := range ents {
-			if ent.IsDir() {
-				continue
-			}
-			if ent.Name() == "style.css" {
-				name = ent.Name()
-				break
-			}
-		}
-
-		if name == "" {
+		const name = "style.css"
+		if !slices.ContainsFunc(ents, func(ent fs.DirEntry) bool {
+			return !ent.IsDir() && ent.Name() == name
+		}) {
 			out <- result{err: fmt.Errorf("style.css not found: %w", ErrNoHeader)}
 			return
 		}
