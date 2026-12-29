@@ -4,23 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/typisttech/wpry"
 )
 
 func main() {
-	ctx := context.Background()
-
-	err := run(ctx, os.Args, os.Stdout, os.Stderr)
-	if err != nil {
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args, os.Stdout, os.Stderr))
 }
 
 type result struct {
@@ -30,9 +28,65 @@ type result struct {
 	Err    error       `json:"-"`
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	path, cfg := mustParseInput(args, stderr)
+func run(args []string, stdout, stderr io.Writer) int {
+	var cfg config
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = flagUsage(flags)
+	flags.IntVar(
+		&cfg.parallel,
+		"parallel",
+		0,
+		"run `n` workers simultaneously."+`
+If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
+ than GOMAXPROCS may cause degraded performance due to CPU contention.
+(default GOMAXPROCS)`,
+	)
+	flags.DurationVar(
+		&cfg.timeout,
+		"timeout",
+		time.Minute,
+		"If the parser runs longer than duration `d`, abort.",
+	)
+	version := flags.Bool("version", false, "Print version")
+	flags.BoolVar(version, "v", false, "Print version")
 
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	if *version {
+		printVersion(flags.Output())
+		return 0
+	}
+
+	if flags.NArg() != 1 {
+		fmt.Fprintf(stderr, "invalid positional arguments count: got %d, want %d\n", flags.NArg(), 1)
+		flags.Usage()
+		return 2
+	}
+
+	path := flags.Arg(0)
+	if path == "" {
+		fmt.Fprintf(stderr, "invalid value %q for path\n", path)
+		flags.Usage()
+		return 2
+	}
+
+	if cfg.parallel < 1 {
+		cfg.parallel = runtime.GOMAXPROCS(0)
+	}
+
+	if err := runPath(context.Background(), path, cfg, stdout); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runPath(ctx context.Context, path string, cfg config, stdout io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, cfg.timeout)
 	defer cancel()
 
