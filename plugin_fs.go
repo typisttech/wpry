@@ -58,7 +58,6 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	out := make(chan result, 1)
 
 	var wg sync.WaitGroup
-	var candidateOnce sync.Once
 	var candidateErr error
 
 	type candidate struct {
@@ -120,8 +119,9 @@ func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 						return
 					}
 					if err != nil {
-						if !errors.Is(err, ErrNoHeader) {
-							candidateOnce.Do(func() { candidateErr = err })
+						// The previous/done chain serializes access to candidateErr.
+						if candidateErr == nil && !errors.Is(err, ErrNoHeader) {
+							candidateErr = err
 						}
 						close(c.done)
 						continue

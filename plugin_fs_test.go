@@ -203,7 +203,7 @@ func TestParsePluginFS_CandidateErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, path, err := ParsePluginFS(t.Context(), tt.fsys, WithMaxWorkers(1))
+			got, path, err := ParsePluginFS(t.Context(), tt.fsys, WithMaxWorkers(4))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParsePluginFS() error = %v, want %v", err, tt.wantErr)
 			}
