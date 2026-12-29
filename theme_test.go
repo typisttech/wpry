@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -300,5 +301,29 @@ func TestParseTheme_UnknownEncoding(t *testing.T) {
 	_, err := ParseTheme(r)
 	if !errors.Is(err, ErrNoHeader) {
 		t.Fatalf("ParseTheme() error = %v, want %v", err, ErrNoHeader)
+	}
+}
+
+// WordPress 7.2 get_file_data recognizes Status and Update URI
+// (911ec97ba04253128a0d7c90a0dad65341a33ca4).
+func TestParseTheme_StatusAndUpdateURI(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, headers string
+		want          Theme
+	}{
+		{"present", "Status: private\nUpdate URI: false", Theme{Name: "Example", Status: "private", UpdateURI: "false"}},
+		{"absent", "", Theme{Name: "Example"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ParseTheme(strings.NewReader("Theme Name: Example\n" + tt.headers))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("ParseTheme() mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
