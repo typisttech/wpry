@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/iotest"
 
@@ -371,5 +372,44 @@ func TestParsePlugin_UnknownEncoding(t *testing.T) {
 	_, err := ParsePlugin(r)
 	if !errors.Is(err, ErrNoHeader) {
 		t.Fatalf("ParsePlugin() error = %v, want %v", err, ErrNoHeader)
+	}
+}
+
+// Expected header values were checked against WordPress 7.2 get_file_data
+// (911ec97ba04253128a0d7c90a0dad65341a33ca4).
+func TestParsePlugin_WordPressHeaderValues(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name, input, want string
+	}{
+		{"bare-open-tag", "<? /* Plugin Name: Bare */", "Bare"},
+		{"raw-zero", "Plugin Name:0", ""},
+		{"spaced-zero", "Plugin Name: 0", "0"},
+		{"nonbreaking-space", "Plugin Name:\u00a0X\u00a0", "\u00a0X\u00a0"},
+		{"form-feed", "Plugin Name: X\f", "X\f"},
+		{"form-feed-before-terminator", "Plugin Name: X\f*/", "X"},
+		{"NUL", "Plugin Name: X\x00", "X"},
+		{"vertical-tab", "Plugin Name: X\v", "X"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := ParsePlugin(strings.NewReader(tt.input))
+			if tt.want == "" {
+				if !errors.Is(err, ErrNoHeader) {
+					t.Fatalf("ParsePlugin() error = %v, want ErrNoHeader", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Name != tt.want {
+				t.Errorf("name = %q, want %q", got.Name, tt.want)
+			}
+		})
 	}
 }
