@@ -39,12 +39,10 @@ type config struct {
 	timeout  time.Duration
 }
 
-func newFlagSet(name string, stderr io.Writer, cfg *config) *flag.FlagSet {
-	flags := flag.NewFlagSet(name, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-
-	flags.Usage = func() {
+func flagUsage(flags *flag.FlagSet) func() {
+	return func() {
 		w := flags.Output()
+		name := flags.Name()
 
 		fmt.Fprintln(w, "USAGE:")
 		fmt.Fprintf(w, "  %s [<flags>...] <path>\n", name)
@@ -75,25 +73,6 @@ func newFlagSet(name string, stderr io.Writer, cfg *config) *flag.FlagSet {
 
 		fmt.Fprint(w, ads)
 	}
-
-	flags.IntVar(
-		&cfg.parallel,
-		"parallel",
-		0,
-		"run `n` workers simultaneously."+`
-If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
- than GOMAXPROCS may cause degraded performance due to CPU contention.
-(default GOMAXPROCS)`,
-	)
-
-	flags.DurationVar(
-		&cfg.timeout,
-		"timeout",
-		time.Minute,
-		"If the parser runs longer than duration `d`, abort.",
-	)
-
-	return flags
 }
 
 func printVersion(w io.Writer) {

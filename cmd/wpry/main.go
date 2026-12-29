@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/typisttech/wpry"
 )
@@ -29,7 +30,24 @@ type result struct {
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var cfg config
-	flags := newFlagSet(args[0], stderr, &cfg)
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = flagUsage(flags)
+	flags.IntVar(
+		&cfg.parallel,
+		"parallel",
+		0,
+		"run `n` workers simultaneously."+`
+If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
+ than GOMAXPROCS may cause degraded performance due to CPU contention.
+(default GOMAXPROCS)`,
+	)
+	flags.DurationVar(
+		&cfg.timeout,
+		"timeout",
+		time.Minute,
+		"If the parser runs longer than duration `d`, abort.",
+	)
 	version := flags.Bool("version", false, "Print version")
 	flags.BoolVar(version, "v", false, "Print version")
 
