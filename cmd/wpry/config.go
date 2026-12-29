@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -41,10 +40,13 @@ type config struct {
 	timeout  time.Duration
 }
 
-func mustParseInput(args []string, stderr io.Writer) (string, config) {
+var errUsage = errors.New("invalid invocation")
+
+func parseInput(args []string, stderr io.Writer) (string, config, error) {
 	var cfg config
 
-	flags := flag.NewFlagSet(args[0], flag.ExitOnError)
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
 
 	flags.Usage = func() {
 		w := flags.Output()
@@ -100,16 +102,18 @@ If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
 	flags.BoolVar(&ver, "version", false, "Print version")
 	flags.BoolVar(&ver, "v", false, "Print version")
 
-	// Ignore error because of flag.ExitOnError
 	err := flags.Parse(args[1:])
 	if errors.Is(err, flag.ErrHelp) {
-		flags.Usage()
-		os.Exit(0)
+		return "", cfg, flag.ErrHelp
+	}
+
+	if err != nil {
+		return "", cfg, errUsage
 	}
 
 	if ver {
 		printVersion(flags.Output())
-		os.Exit(0)
+		return "", cfg, flag.ErrHelp
 	}
 
 	if cfg.parallel < 1 {
@@ -120,17 +124,17 @@ If n is 0 or less, GOMAXPROCS is used. Setting -parallel to values higher
 	if len(positional) != 1 {
 		fmt.Fprintf(stderr, "invalid positional arguments count: got %d, want %d\n", len(positional), 1)
 		flags.Usage()
-		os.Exit(2)
+		return "", cfg, errUsage
 	}
 
 	path := positional[0]
 	if path == "" {
 		fmt.Fprintf(stderr, "invalid value %q for path\n", path)
 		flags.Usage()
-		os.Exit(2)
+		return "", cfg, errUsage
 	}
 
-	return path, cfg
+	return path, cfg, nil
 }
 
 func printVersion(w io.Writer) {

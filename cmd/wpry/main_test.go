@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -183,5 +185,44 @@ func TestRun_InvalidZipError(t *testing.T) {
 
 	if !errors.Is(got, zip.ErrFormat) {
 		t.Errorf("run() error = %v, want error matching %v", got, zip.ErrFormat)
+	}
+}
+
+func TestRun_Usage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantErr  error
+		wantText string
+	}{
+		{"help", []string{"--help"}, nil, "USAGE:"},
+		{"version", []string{"--version"}, nil, "Built with"},
+		{"short-version", []string{"-v"}, nil, "Built with"},
+		{"missing-path", nil, errUsage, "invalid positional arguments count"},
+		{"extra-path", []string{"a", "b"}, errUsage, "invalid positional arguments count"},
+		{"empty-path", []string{""}, errUsage, "invalid value"},
+		{"unknown-flag", []string{"--unknown"}, errUsage, "flag provided but not defined"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			for range 2 {
+				var stdout, stderr bytes.Buffer
+				err := run(t.Context(), append([]string{"wpry"}, tt.args...), &stdout, &stderr)
+				if !errors.Is(err, tt.wantErr) {
+					t.Errorf("run() error = %v, want %v", err, tt.wantErr)
+				}
+				if stdout.Len() != 0 {
+					t.Errorf("stdout = %q, want empty", stdout.String())
+				}
+				if !strings.Contains(stderr.String(), tt.wantText) {
+					t.Errorf("stderr = %q, want %q", stderr.String(), tt.wantText)
+				}
+			}
+		})
 	}
 }
