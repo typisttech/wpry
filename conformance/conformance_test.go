@@ -217,7 +217,8 @@ func readOracle(
 		t.Fatalf("copy %s input to WordPress: %v", tc.mode, err)
 	}
 
-	output := oracleExec(ctx, t, oracle, "php", "/oracle.php", tc.kind, tc.mode, oracleInput)
+	output := oracleExec(ctx, t, oracle, "wp", "eval-file", "--skip-wordpress", "--use-include",
+		"/oracle.php", tc.kind, tc.mode, oracleInput)
 	var result oracleResult
 	if err := json.Unmarshal(output, &result); err != nil {
 		t.Fatalf("decode WordPress output %q: %v", output, err)

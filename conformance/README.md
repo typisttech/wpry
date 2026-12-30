@@ -14,12 +14,14 @@ Each run holds its own Docker tag until the tests finish. This keeps
 the prepared image available when another checkout builds a new image.
 
 The comparison phase runs with the Go module proxy disabled. Testcontainers
-starts one local container with networking disabled. Each case runs PHP
-in a fresh process with its own inputs. No database or web server is needed.
+starts one local container with networking disabled. Each case runs
+`wp eval-file --skip-wordpress --use-include` in a fresh process.
+The [oracle](oracle.php) loads the core files it needs without connecting
+to a database. The [Dockerfile](Dockerfile) pins the WP-CLI binary.
 
 For repeated offline comparisons, prepare a retained image and cache the
-Go modules from the repository root. Repeat this step when the pins or
-module dependencies change.
+Go modules from the repository root. Repeat this step when the Dockerfile,
+pins, or module dependencies change.
 
 ```sh
 ./conformance/prepare.sh

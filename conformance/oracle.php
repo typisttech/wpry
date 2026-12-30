@@ -2,19 +2,7 @@
 
 declare(strict_types=1);
 
-if ($argc !== 4
-    || !in_array($argv[1], ['plugin', 'theme'], true)
-    || !in_array($argv[2], ['zip', 'dir', 'file'], true)
-) {
-    fwrite(STDERR, "Usage: php oracle.php plugin|theme zip|dir|file PATH\n");
-    exit(2);
-}
-
-ini_set('display_errors', 'stderr');
-ini_set('log_errors', '0');
-
-// Load the core APIs used for extraction and discovery without starting a site.
-define('ABSPATH', '/wordpress/');
+// WP-CLI supplies ABSPATH and the positional arguments without loading a site.
 define('WPINC', 'wp-includes');
 define('FS_METHOD', 'direct');
 foreach ([
@@ -146,78 +134,52 @@ function discover_header(string $kind, string $source): ?string
     };
 }
 
-function remove_extraction(string $directory): void
-{
-    $entries = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::CHILD_FIRST
-    );
-    foreach ($entries as $entry) {
-        if ($entry->isDir() && !$entry->isLink()) {
-            rmdir($entry->getPathname());
-        } else {
-            unlink($entry->getPathname());
-        }
-    }
-    rmdir($directory);
-}
-
 function scan(string $kind, string $mode, string $input): array
 {
+    // The suite removes the disposable container and all case directories together.
     $root = '.';
     $fallback = false;
-    $extraction = null;
-    try {
-        if ($mode === 'zip') {
-            if (!is_file($input) || !is_readable($input)) {
-                throw new RuntimeException("Cannot read ZIP fixture ($input).");
-            }
-            $directory = sys_get_temp_dir() . '/wpry-' . bin2hex(random_bytes(8));
-            if (!mkdir($directory, 0700)) {
-                throw new RuntimeException('Cannot create a ZIP extraction directory.');
-            }
-            $extraction = $directory;
-
-            $result = unzip_file($input, $extraction);
-            // PclZip is loaded lazily when unzip_file() takes the fallback path.
-            $fallback = class_exists('PclZip', false);
-            if ($result === true) {
-                $source = select_zip_root($extraction);
-            } elseif (is_wp_error($result)) {
-                $error = $result->get_error_code();
-                $source = match ($error) {
-                    'incompatible_archive', 'empty_archive_pclzip', 'stat_failed_ziparchive',
-                    'extract_failed_ziparchive' => null,
-                    default => throw new RuntimeException("WordPress ZIP extraction failed ($error)."),
-                };
-            } else {
-                throw new RuntimeException('Unexpected ZIP extraction result of type ' . get_debug_type($result) . '.');
-            }
-            if ($source === null) {
-                return ['outcome' => 'invalid', 'headers' => (object) [], 'file' => '', 'root' => $root, 'fallback' => $fallback];
-            }
-            $relative = rtrim(substr($source, strlen($extraction) + 1), '/');
-            $root = $relative === '' ? '.' : $relative;
-        } elseif ($mode === 'dir') {
-            $source = rtrim($input, '/') . '/';
+    if ($mode === 'zip') {
+        if (!is_file($input) || !is_readable($input)) {
+            throw new RuntimeException("Cannot read ZIP fixture ($input).");
         }
+        $extraction = WP_CLI\Utils\make_temp_dir('wpry-');
 
-        $selected = $mode === 'file' ? $input : discover_header($kind, $source);
-        $headers = $selected === null ? [] : read_headers($kind, $selected);
-        if (isset($headers['name'])) {
-            $outcome = 'found';
-            $file = basename($selected);
+        $result = unzip_file($input, $extraction);
+        // PclZip is loaded lazily when unzip_file() takes the fallback path.
+        $fallback = class_exists('PclZip', false);
+        if ($result === true) {
+            $source = select_zip_root($extraction);
+        } elseif (is_wp_error($result)) {
+            $error = $result->get_error_code();
+            $source = match ($error) {
+                'incompatible_archive', 'empty_archive_pclzip', 'stat_failed_ziparchive',
+                'extract_failed_ziparchive' => null,
+                default => throw new RuntimeException("WordPress ZIP extraction failed ($error)."),
+            };
         } else {
-            $outcome = 'missing';
-            $headers = [];
-            $file = '';
+            throw new RuntimeException('Unexpected ZIP extraction result of type ' . get_debug_type($result) . '.');
         }
-        return ['outcome' => $outcome, 'headers' => (object) $headers, 'file' => $file, 'root' => $root, 'fallback' => $fallback];
-    } finally {
-        if ($extraction !== null) {
-            remove_extraction($extraction);
+        if ($source === null) {
+            return ['outcome' => 'invalid', 'headers' => (object) [], 'file' => '', 'root' => $root, 'fallback' => $fallback];
         }
+        $relative = rtrim(substr($source, strlen($extraction)), '/');
+        $root = $relative === '' ? '.' : $relative;
+    } elseif ($mode === 'dir') {
+        $source = rtrim($input, '/') . '/';
     }
+
+    $selected = $mode === 'file' ? $input : discover_header($kind, $source);
+    $headers = $selected === null ? [] : read_headers($kind, $selected);
+    if (isset($headers['name'])) {
+        $outcome = 'found';
+        $file = basename($selected);
+    } else {
+        $outcome = 'missing';
+        $headers = [];
+        $file = '';
+    }
+    return ['outcome' => $outcome, 'headers' => (object) $headers, 'file' => $file, 'root' => $root, 'fallback' => $fallback];
 }
 
-echo json_encode(scan($argv[1], $argv[2], $argv[3]), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+echo json_encode(scan(...$args), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
