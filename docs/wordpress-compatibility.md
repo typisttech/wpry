@@ -60,6 +60,9 @@ reported paths and header selection even when signatures stay the same.
 
 ## Verification
 
+See the [conformance suite](../conformance/README.md) for local setup
+and comparison cases.
+
 Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy
 a minimal deterministic regression test. Share fixtures across plugins and
 themes when both are affected. Generate archives in tests unless the structure
