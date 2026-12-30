@@ -12,7 +12,7 @@ on:
       - 'testdata/**'
       - 'go.mod'
       - 'go.sum'
-      - '.github/workflows/conformance*.yml'
+      - '.github/workflows/conformance.yml'
   push:
     branches:
       - main
@@ -23,7 +23,7 @@ on:
       - 'testdata/**'
       - 'go.mod'
       - 'go.sum'
-      - '.github/workflows/conformance*.yml'
+      - '.github/workflows/conformance.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

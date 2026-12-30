@@ -68,28 +68,3 @@ to its issue. If WPry starts matching WordPress, remove the exception
 and keep the case as a regression test. Investigate any other change
 against the [compatibility target](../docs/wordpress-compatibility.md)
 before updating expectations.
-
-## Upgrade the reference environment
-
-The [weekly workflow](../.github/workflows/conformance-upgrade.yml) runs
-the [Go updater](cmd/update) on main. It uses Docker Buildx and checks
-the WordPress release API, the WordPress PHP support
-table and PHP's stable releases, then inspects the official WordPress
-image and records its digest and libzip version. If the image lags a
-release, rerun the workflow once the matching image is available.
-
-When the pins change, the workflow runs the suite before opening a pull
-request with the repository's Tastendruck GitHub App. The app needs write
-access to contents and pull requests. The workflow skips an open proposal
-with identical pins. If the pins change again, it opens a new pull request
-and leaves the earlier one for maintainers to review or close.
-
-Review the pin changes and the
-[conformance job](../.github/workflows/conformance.yml) on the pull
-request before merging. To check a candidate locally, run these commands
-from the repository root.
-
-```sh
-go -C conformance run ./cmd/update
-./conformance/test.sh
-```
