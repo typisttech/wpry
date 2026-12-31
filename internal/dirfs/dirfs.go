@@ -14,7 +14,9 @@ import (
 )
 
 // Open exposes regular files in the selected directory for header discovery.
-// The caller must close the directory after both parsers finish.
+// Call the returned cleanup function when the result is known. [os.Root]
+// supports concurrent Close. A canceled parser may see [fs.ErrClosed] on
+// a late lookup. Files it already opened have independent handles.
 func Open(path string) (fs.FS, func() error, error) {
 	root, err := os.OpenRoot(path)
 	if err != nil {

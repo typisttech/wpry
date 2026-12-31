@@ -21,6 +21,10 @@ import (
 // For example, ./example/main.php can appear as main.php when example/
 // is the sole root entry. If several entries resolve to that file, its
 // contents must come from the last entry WordPress writes.
+//
+// Call the returned cleanup function when the result is known. Closing
+// the underlying [os.File] is safe during concurrent reads. A canceled
+// parser may see [fs.ErrClosed] even for an entry it already opened.
 func Open(filename string) (fs.FS, func() error, error) {
 	//gosec:disable G304,G703 -- Obey users' intentions.
 	file, err := os.Open(filename)

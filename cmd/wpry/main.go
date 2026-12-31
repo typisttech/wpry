@@ -74,6 +74,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return render(stdout, re)
 }
 
+// runFS returns the first successful result without waiting for blocked I/O.
+// Cancellation signals the other parser to stop, but its workers may still
+// be reading. Cleanup must be safe to call concurrently with those reads.
+// Errors from the canceled parser cannot change the selected result.
 func runFS(ctx context.Context, path string, cfg config, open func(string) (fs.FS, func() error, error)) result {
 	fsys, closeFS, err := open(path)
 	if err != nil {
