@@ -18,7 +18,9 @@ import (
 func TestRun_RawDirectoryCandidate(t *testing.T) {
 	t.Parallel()
 
-	// Linux allows this filename. macOS filesystems can reject it on creation.
+	// This test runs only on Linux because the directory scan needs a real
+	// file with a lone 0x82 byte in its name. On macOS, APFS can reject
+	// that invalid UTF-8 when creating the file, before WPry runs.
 	const name = "caf\x82.php"
 	const contents = "<?php\n/* Plugin Name: First plugin */\n"
 
