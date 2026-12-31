@@ -47,7 +47,7 @@ func TestConformance(t *testing.T) {
 				check(t, cmd.Run())
 			}
 			wordpress(t, dir, tc, site == "")
-			compare(t, dir, tc, tc.Expected, tc.Error)
+			compare(t, dir, tc)
 		})
 	}
 }

@@ -107,11 +107,23 @@ Each case has its own PHP request. If WordPress loads PclZip, `oracle.php` sets 
 
 Go checks WordPress against the fixture for the installed libzip version.
 WPry must match the [libzip 1.11.3 result](#version-checks).
-The test calls `ParsePlugin` or `ParseTheme` for
-a file and `ParsePluginFS` or `ParseThemeFS` for a directory. ZIPs use the
-same [filesystem](../internal/zipfs/zipfs.go) as the CLI. The test uses
-`WithMaxWorkers(1)` for repeatable plugin selection. It does not exercise
-parallel selection or CLI output.
+For files, the test calls `ParsePlugin` or `ParseTheme`. For directories
+and ZIPs, it passes the CLI's [directory](../internal/dirfs/dirfs.go) or
+[ZIP](../internal/zipfs/zipfs.go) reader to `ParsePluginFS` or `ParseThemeFS`.
+The test uses `WithMaxWorkers(1)` for repeatable plugin selection. It does
+not exercise parallel selection or CLI output.
+
+### Where to put a regression test
+
+Use one [fixture](README.md#add-a-case) for a difference in header values,
+the selected path, or the error category. Both the Go suite and the
+WordPress comparison run it. For example, `ascii-labels` checks that the
+first valid ASCII label wins and that Unicode values survive.
+
+Use a filesystem test when the parser result would hide the difference.
+For example, a missing header alone cannot tell you whether `foo/bar.txt`
+is still accessible under its original path. Use a CLI test for output
+such as the replacement character in a [legacy filename](../docs/wordpress-compatibility.md#zip-paths-and-legacy-filenames).
 
 ## Header values
 

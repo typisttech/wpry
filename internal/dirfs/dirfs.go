@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -59,17 +60,13 @@ func (d directoryFS) ReadDir(name string) ([]fs.DirEntry, error) {
 		return nil, err //nolint:wrapcheck // ReadDir already returns a path error for the requested directory.
 	}
 
-	candidates := entries[:0]
-	for _, entry := range entries {
-		if entry.Type().IsRegular() {
-			candidates = append(candidates, entry)
-		} else if entry.Type()&fs.ModeSymlink != 0 {
-			if _, err := d.regularPath(entry.Name()); err == nil {
-				candidates = append(candidates, entry)
-			}
+	return slices.DeleteFunc(entries, func(entry fs.DirEntry) bool {
+		if entry.Type()&fs.ModeSymlink == 0 {
+			return !entry.Type().IsRegular()
 		}
-	}
-	return candidates, nil
+		_, linkErr := d.regularPath(entry.Name())
+		return linkErr != nil
+	}), nil
 }
 
 func (d directoryFS) Open(name string) (fs.File, error) {
@@ -94,15 +91,14 @@ func (d directoryFS) Open(name string) (fs.File, error) {
 		return nil, candidateOpenError(name, err)
 	}
 	info, err := f.Stat()
-	if err != nil {
-		_ = f.Close()
-		return nil, candidateOpenError(name, err)
+	if err == nil && info.Mode().IsRegular() {
+		return f, nil
 	}
-	if !info.Mode().IsRegular() {
-		_ = f.Close()
-		return nil, candidateOpenError(name, wpry.ErrNoHeader)
+	_ = f.Close()
+	if err == nil {
+		err = wpry.ErrNoHeader
 	}
-	return f, nil
+	return nil, candidateOpenError(name, err)
 }
 
 func (d directoryFS) regularPath(name string) (string, error) {

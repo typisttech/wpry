@@ -21,26 +21,6 @@ func zipReader(src io.ReaderAt, size int64) (*zip.Reader, error) {
 	return zr, nil
 }
 
-// unzip_file retries the entire archive when ZipArchive cannot open it.
-func packageReader(src *localReader, size int64) (*zip.Reader, []string, error) {
-	zr, err := zipReader(src, size)
-	if err == nil && consistentDirectory(src, size, zr) {
-		if names := zipArchiveNames(src, zr.File); names != nil {
-			return zr, names, nil
-		}
-	}
-	fallback, err := pclZipReader(src, size)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, f := range fallback.File {
-		if _, err := f.DataOffset(); err != nil {
-			return nil, nil, zip.ErrFormat
-		}
-	}
-	return fallback, nil, nil
-}
-
 func readRecord(src io.ReaderAt, pos int64, record []byte, signature string) bool {
 	_, err := src.ReadAt(record, pos)
 	return err == nil && string(record[:4]) == signature

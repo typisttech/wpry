@@ -36,31 +36,31 @@ type Theme struct {
 //
 // [wp_get_theme]: https://developer.wordpress.org/reference/functions/wp_get_theme/
 func ParseTheme(r io.Reader) (Theme, error) {
-	s, err := read(r)
+	headers, err := parseHeaders(r)
 	if err != nil {
 		return Theme{}, err
 	}
 
-	name := extractHeader(s, "theme_name")
+	name := headers["theme name"]
 	if name == "" || name == "0" {
 		return Theme{}, ErrNoHeader
 	}
 
 	return Theme{
 		Name:        name,
-		URI:         extractHeader(s, "theme_uri"),
-		Description: extractHeader(s, "description"),
-		Version:     extractHeader(s, "version"),
-		RequiresWP:  extractHeader(s, "requires_at_least"),
-		RequiresPHP: extractHeader(s, "requires_php"),
-		Author:      extractHeader(s, "author"),
-		AuthorURI:   extractHeader(s, "author_uri"),
-		License:     extractHeader(s, "license"),
-		LicenseURI:  extractHeader(s, "license_uri"),
-		TextDomain:  extractHeader(s, "text_domain"),
-		DomainPath:  extractHeader(s, "domain_path"),
-		TestedUpTo:  extractHeader(s, "tested_up_to"),
-		Tags:        extractHeader(s, "tags"),
-		Template:    extractHeader(s, "template"),
+		URI:         headers["theme uri"],
+		Description: headers["description"],
+		Version:     headers["version"],
+		RequiresWP:  headers["requires at least"],
+		RequiresPHP: headers["requires php"],
+		Author:      headers["author"],
+		AuthorURI:   headers["author uri"],
+		License:     headers["license"],
+		LicenseURI:  headers["license uri"],
+		TextDomain:  headers["text domain"],
+		DomainPath:  headers["domain path"],
+		TestedUpTo:  headers["tested up to"],
+		Tags:        headers["tags"],
+		Template:    headers["template"],
 	}, nil
 }

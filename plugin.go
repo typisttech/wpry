@@ -43,32 +43,32 @@ type Plugin struct {
 //
 // [get_plugin_data]: https://developer.wordpress.org/reference/functions/get_plugin_data/
 func ParsePlugin(r io.Reader) (Plugin, error) {
-	s, err := read(r)
+	headers, err := parseHeaders(r)
 	if err != nil {
 		return Plugin{}, err
 	}
 
-	name := extractHeader(s, "plugin_name")
+	name := headers["plugin name"]
 	if name == "" || name == "0" {
 		return Plugin{}, ErrNoHeader
 	}
 
 	return Plugin{
 		Name:            name,
-		URI:             extractHeader(s, "plugin_uri"),
-		Description:     extractHeader(s, "description"),
-		Version:         extractHeader(s, "version"),
-		RequiresWP:      extractHeader(s, "requires_at_least"),
-		RequiresPHP:     extractHeader(s, "requires_php"),
-		Author:          extractHeader(s, "author"),
-		AuthorURI:       extractHeader(s, "author_uri"),
-		License:         extractHeader(s, "license"),
-		LicenseURI:      extractHeader(s, "license_uri"),
-		UpdateURI:       extractHeader(s, "update_uri"),
-		TextDomain:      extractHeader(s, "text_domain"),
-		DomainPath:      extractHeader(s, "domain_path"),
-		RequiresPlugins: extractHeader(s, "requires_plugins"),
-		Network:         extractHeader(s, "network"),
+		URI:             headers["plugin uri"],
+		Description:     headers["description"],
+		Version:         headers["version"],
+		RequiresWP:      headers["requires at least"],
+		RequiresPHP:     headers["requires php"],
+		Author:          headers["author"],
+		AuthorURI:       headers["author uri"],
+		License:         headers["license"],
+		LicenseURI:      headers["license uri"],
+		UpdateURI:       headers["update uri"],
+		TextDomain:      headers["text domain"],
+		DomainPath:      headers["domain path"],
+		RequiresPlugins: headers["requires plugins"],
+		Network:         headers["network"],
 	}, nil
 }
 
@@ -91,73 +91,30 @@ func read(r io.Reader) (string, error) {
 	return s, nil
 }
 
-const (
-	patternHead = `(?m)^(?:[ \t]*<\?(?:[Pp][Hh][Pp])?)?[ \t\/*#@]*`
-	patternTail = `:(.*)$`
-)
+// WordPress ignores ASCII case in labels. Restrict the capture before
+// lowercasing so Unicode lookalikes cannot claim a field such as Version.
+var headerLine = regexp.MustCompile(`(?m)^(?:[ \t]*<\?(?:[Pp][Hh][Pp])?)?[ \t/*#@]*([A-Za-z ]+):(.*)$`)
 
-var regexps = map[string]*regexp.Regexp{ //nolint:gochecknoglobals
-	"plugin_name":       compileHeaderPattern("Plugin Name"),
-	"plugin_uri":        compileHeaderPattern("Plugin URI"),
-	"description":       compileHeaderPattern("Description"),
-	"version":           compileHeaderPattern("Version"),
-	"requires_at_least": compileHeaderPattern("Requires at least"),
-	"requires_php":      compileHeaderPattern("Requires PHP"),
-	"author":            compileHeaderPattern("Author"),
-	"author_uri":        compileHeaderPattern("Author URI"),
-	"license":           compileHeaderPattern("License"),
-	"license_uri":       compileHeaderPattern("License URI"),
-	"update_uri":        compileHeaderPattern("Update URI"),
-	"text_domain":       compileHeaderPattern("Text Domain"),
-	"domain_path":       compileHeaderPattern("Domain Path"),
-	"requires_plugins":  compileHeaderPattern("Requires Plugins"),
-	"network":           compileHeaderPattern("Network"),
-	// Theme specific
-	"theme_name":   compileHeaderPattern("Theme Name"),
-	"theme_uri":    compileHeaderPattern("Theme URI"),
-	"tags":         compileHeaderPattern("Tags"),
-	"tested_up_to": compileHeaderPattern("Tested up to"),
-	"template":     compileHeaderPattern("Template"),
-}
+func parseHeaders(r io.Reader) (map[string]string, error) {
+	s, err := read(r)
+	if err != nil {
+		return nil, err
+	}
 
-// compileHeaderPattern folds ASCII letters in labels the same way as WordPress.
-func compileHeaderPattern(label string) *regexp.Regexp {
-	var pattern strings.Builder
-	pattern.WriteString(patternHead)
-	for _, letter := range strings.ToLower(label) {
-		if letter >= 'a' && letter <= 'z' {
-			pattern.WriteRune('[')
-			pattern.WriteRune(letter - ('a' - 'A'))
-			pattern.WriteRune(letter)
-			pattern.WriteRune(']')
-		} else {
-			pattern.WriteString(regexp.QuoteMeta(string(letter)))
+	headers := make(map[string]string)
+	for _, match := range headerLine.FindAllStringSubmatch(s, -1) {
+		label := strings.ToLower(match[1])
+		if _, seen := headers[label]; seen {
+			continue
 		}
+		// The first occurrence wins even if PHP treats its raw value as empty.
+		value := match[2]
+		if value == "0" {
+			value = ""
+		}
+		headers[label] = cleanupHeaderComment(value)
 	}
-	pattern.WriteString(patternTail)
-	return regexp.MustCompile(pattern.String())
-}
-
-// extractHeader searches s for a header using a regular expression and returns
-// the trimmed captured value.
-//
-// It mirrors WordPress [get_file_data] function.
-//
-// Only default headers are supported.
-//
-// [get_file_data]: https://developer.wordpress.org/reference/functions/get_file_data/
-func extractHeader(s, header string) string {
-	re, ok := regexps[strings.ToLower(header)]
-	if !ok {
-		return ""
-	}
-
-	m := re.FindStringSubmatch(s)
-	// PHP tests the raw capture before cleaning the comment.
-	if len(m) < 2 || m[1] == "0" {
-		return ""
-	}
-	return cleanupHeaderComment(m[1])
+	return headers, nil
 }
 
 // cleanupHeaderComment removes comment terminators (*/ or ?>) and all following

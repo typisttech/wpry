@@ -8,7 +8,6 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"testing/iotest"
 
@@ -30,24 +29,6 @@ func openTestdata(t *testing.T, path string) io.Reader {
 	t.Cleanup(func() { _ = f.Close() })
 
 	return f
-}
-
-func TestParsePlugin_ASCIIHeaderLabels(t *testing.T) {
-	t.Parallel()
-
-	input := "<?PhP /* pLuGiN nAmE: Café ſ K\n" +
-		"Verſion: 2\n" +
-		"vErSiOn: 3\n" +
-		"Version: 4\n" +
-		"NetworK: true\n"
-	want := Plugin{Name: "Café ſ K", Version: "3"}
-	got, err := ParsePlugin(strings.NewReader(input))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("ParsePlugin mismatch (-want +got):\n%s", diff)
-	}
 }
 
 func TestParsePlugin(t *testing.T) {

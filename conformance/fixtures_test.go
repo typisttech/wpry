@@ -111,17 +111,13 @@ func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
 	write(add(fixture{ID: "missing", Filename: standalone, Error: missing}), "/* Version: 1 */")
 
 	write(add(fixture{ID: "bare-zero", Filename: standalone, Error: missing}), "<? "+label+" Name: 0")
-	write(
-		add(
-			fixture{
-				ID:       "ascii-labels",
-				Filename: standalone,
-				Expected: header{"name": "Café ſ", "version": "3"},
-				Path:     standalone,
-			},
-		),
-		label+" Name: Café ſ\nVerſion: 2\nvErSiOn: 3\nLicenſe: Example\nNetworK: true",
-	)
+	labels := fixture{
+		ID: "ascii-labels", Filename: standalone, Path: standalone,
+		Expected: header{"name": "Café ſ K", "version": "3", "description": "\u65e5\u672c\u8a9e"},
+	}
+	write(add(labels), "<?PhP /* "+strings.ToUpper(label)+" nAmE: Café ſ K\n"+
+		"Verſion: 2\nvErSiOn: 3\nVersion: 4\nLicenſe: Example\nNetworK: true\n"+
+		"Deſcription: wrong\ndEsCrIpTiOn: \u65e5\u672c\u8a9e")
 	if kind == "plugin" {
 		for _, tc := range []struct {
 			id, data string
@@ -129,7 +125,7 @@ func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
 		}{
 			{"short-tag", "<? /* Plugin Name: Short */", header{"name": "Short"}},
 			{"zero-name", "Plugin Name: 0", nil},
-			{"zero-fields", "Plugin Name: Zero\nVersion:0\nAuthor: 0", header{"name": "Zero", "author": "0"}},
+			{"zero-fields", "Plugin Name: Zero\nVersion:0\nVersion: 4\nAuthor: 0", header{"name": "Zero", "author": "0"}},
 			{"whitespace", "Plugin Name:\x00\vTrim\v\x00\nAuthor: \u00a0Name\u00a0\nDescription:\fValue\f */", header{"name": "Trim", "author": "\u00a0Name\u00a0", "description": "\fValue"}},
 		} {
 			f := fixture{ID: tc.id, Filename: standalone, Expected: tc.want, Path: standalone}
@@ -249,18 +245,26 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	asset := entry{name: "example/asset"}
 	index := entry{name: "example/index.php"}
 	alias := entry{name: "extra/../" + file.name, data: second.data}
-	run := func(id string, pcl bool, want header, failure string, entries ...entry) string {
+	wantFirst := outcome{Result: first.values}
+	wantSecond := outcome{Result: second.values}
+	missing := outcome{Error: "missing"}
+	invalid := outcome{Error: "invalid"}
+	retryFirst := outcome{PclZip: true, Result: first.values}
+	retrySecond := outcome{PclZip: true, Result: second.values}
+	retryMissing := outcome{PclZip: true, Error: "missing"}
+	retryInvalid := outcome{PclZip: true, Error: "invalid"}
+
+	addZIP := func(id string, want outcome, entries ...entry) string {
 		t.Helper()
-		f := fixture{ID: id, Filename: "input.zip", Expected: want, Error: failure, PclZip: pcl}
-		if want != nil {
+		f := fixture{ID: id, Filename: "input.zip", Expected: want.Result, Error: want.Error, PclZip: want.PclZip}
+		if want.Result != nil {
 			f.Path = main
 		}
 		path := add(f)
 		archive(t, path, entries...)
 		return path
 	}
-	const missing = "missing"
-	const invalid = "invalid"
+
 	// Keep each raw header mutation on the first entry.
 	rewrite := func(path string, edit func([]byte) []byte) {
 		t.Helper()
@@ -275,7 +279,7 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		t.Helper()
 		rewrite(path, func(data []byte) []byte { edit(data); return data })
 	}
-	rewrite(run("zip64-size", true, second.values, "", asset, file, index, alias), func(data []byte) []byte {
+	rewrite(addZIP("zip64-size", retrySecond, asset, file, index, alias), func(data []byte) []byte {
 		// The ordinary size incorrectly includes the ZIP64 end record and
 		// locator, so the directory appears to end at the ordinary record.
 		end := slices.Clone(data[len(data)-22:])
@@ -285,7 +289,7 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		copy(data[len(data)-22:], end)
 		return data
 	})
-	rewrite(run("zip64-disk-count", true, second.values, "", asset, file, index, alias), func(data []byte) []byte {
+	rewrite(addZIP("zip64-disk-count", retrySecond, asset, file, index, alias), func(data []byte) []byte {
 		data = zip64Directory(data)
 		end := data[len(data)-22:]
 		wide := data[len(data)-98:]
@@ -296,38 +300,38 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		copy(end[16:], wide[48:52])
 		return data
 	})
-	patch(run("disk-count", true, second.values, "", asset, file, index, alias), func(data []byte) {
+	patch(addZIP("disk-count", retrySecond, asset, file, index, alias), func(data []byte) {
 		binary.LittleEndian.PutUint16(data[len(data)-14:], 1)
 	})
-	patch(run("matching-time", false, first.values, "", asset, file, index, alias), func(data []byte) {
+	patch(addZIP("matching-time", wantFirst, asset, file, index, alias), func(data []byte) {
 		data[10] = 32
 		data[bytes.Index(data, []byte("PK\x01\x02"))+12] = 32
 	})
-	patch(run("normalized-time", true, second.values, "", asset, file, index, alias), func(data []byte) {
+	patch(addZIP("normalized-time", retrySecond, asset, file, index, alias), func(data []byte) {
 		// DOS stores seconds in two-second units. Both values mean one minute.
 		data[10] = 30
 		data[bytes.Index(data, []byte("PK\x01\x02"))+12] = 32
 	})
 	rewrite(
-		run("trailing-data", true, second.values, "", asset, file, index, alias),
+		addZIP("trailing-data", retrySecond, asset, file, index, alias),
 		func(data []byte) []byte { return append(data, 'x') },
 	)
 	marker := entry{name: asset.name, comment: strings.Repeat("!", 22)}
 	rewrite(
-		run("first-directory", true, first.values, "", file, index, alias, index, alias, marker),
+		addZIP("first-directory", retryFirst, file, index, alias, index, alias, marker),
 		embeddedDirectory(0),
 	)
 	rewrite(
-		run("second-directory", true, second.values, "", file, index, alias, index, file, marker),
+		addZIP("second-directory", retrySecond, file, index, alias, index, file, marker),
 		embeddedDirectory(2),
 	)
 	prefix := func(data []byte) []byte { return append([]byte("prefix"), data...) }
-	rewrite(run("prefix", true, nil, invalid, file, index, asset, alias), prefix)
-	rewrite(run("duplicate-prefix", true, nil, invalid, file, index, asset, asset, alias), prefix)
-	rewrite(run("duplicate-zip64", true, nil, invalid, file, index, asset, asset, alias), zip64Directory)
+	rewrite(addZIP("prefix", retryInvalid, file, index, asset, alias), prefix)
+	rewrite(addZIP("duplicate-prefix", retryInvalid, file, index, asset, asset, alias), prefix)
+	rewrite(addZIP("duplicate-zip64", retryInvalid, file, index, asset, asset, alias), zip64Directory)
 	for _, header := range []string{"local", "central"} {
 		padded := entry{name: asset.name, extra: []byte("XX\x01\x00x")}
-		patch(run("bad-extra-"+header, true, second.values, "", padded, file, index, alias), func(data []byte) {
+		patch(addZIP("bad-extra-"+header, retrySecond, padded, file, index, alias), func(data []byte) {
 			pos := bytes.Index(data, []byte("XX\x01\x00x"))
 			if header == "central" {
 				pos = bytes.LastIndex(data, []byte("XX\x01\x00x"))
@@ -340,85 +344,63 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		data[bytes.Index(data, []byte("PK\x01\x02"))+9] |= 8
 	}
 	patch(
-		run(
-			"invalid-comment",
-			true,
-			second.values,
-			"",
+		addZIP("invalid-comment", retrySecond,
 			entry{name: "example/café", comment: "\x82"},
-			file,
-			index,
-			alias,
+			file, index, alias,
 		),
 		forceUTF8,
 	)
-	patch(run("overlong", false, first.values, "", entry{name: "example/\xc0\x80"}, file, index, alias), forceUTF8)
+	patch(addZIP("overlong", wantFirst, entry{name: "example/\xc0\x80"}, file, index, alias), forceUTF8)
 	for id, offset := range map[string]int{"local-time": 10, "local-version": 4, "local-method": 8, "local-crc": 14, "local-size": 18} {
-		patch(run(id, true, second.values, "", asset, file, index, alias), func(data []byte) { data[offset]++ })
+		patch(addZIP(id, retrySecond, asset, file, index, alias), func(data []byte) { data[offset]++ })
 	}
 	// A writer can reserve ZIP64 sizes locally even for a small entry.
 	padded := entry{name: "example/", extra: append([]byte("XX\x10\x00"), make([]byte, 16)...)}
-	patch(run("local-zip64", false, first.values, "", padded, file, index, alias), func(data []byte) {
+	patch(addZIP("local-zip64", wantFirst, padded, file, index, alias), func(data []byte) {
 		binary.LittleEndian.PutUint64(data[18:], ^uint64(0))
 		binary.LittleEndian.PutUint16(data[38:], 1)
 	})
-	patch(run("partial-zip64", true, second.values, "", padded, file, index, alias), func(data []byte) {
+	patch(addZIP("partial-zip64", retrySecond, padded, file, index, alias), func(data []byte) {
 		binary.LittleEndian.PutUint32(data[22:], ^uint32(0))
 		binary.LittleEndian.PutUint16(data[38:], 1)
 	})
 	// PclZip reads the 32-bit local offset even when ZIP64 supplies a
 	// replacement. Duplicate assets force it to read this entry.
 	offsetField := entry{name: asset.name, extra: append([]byte("XX\x08\x00"), make([]byte, 8)...)}
-	patch(run("pcl-zip64-offset", true, nil, invalid, offsetField, file, index, asset), func(data []byte) {
+	patch(addZIP("pcl-zip64-offset", retryInvalid, offsetField, file, index, asset), func(data []byte) {
 		central := data[binary.LittleEndian.Uint32(data[len(data)-6:]):]
 		binary.LittleEndian.PutUint32(central[42:], ^uint32(0))
 		binary.LittleEndian.PutUint16(central[46+len(asset.name):], 1)
 	})
 	legacy := entry{name: "example/caf\x82", extra: []byte("XX\x01\x00x")}
-	patch(run("local-cp437", true, second.values, "", legacy, file, index, alias), func(data []byte) {
+	patch(addZIP("local-cp437", retrySecond, legacy, file, index, alias), func(data []byte) {
 		// Spend one byte of local padding on the UTF-8 spelling.
 		binary.LittleEndian.PutUint16(data[26:], 13)
 		binary.LittleEndian.PutUint16(data[28:], 4)
 		copy(data[30:], "example/caféXX\x00\x00")
 	})
-	run(
-		"ascii-override",
-		true,
-		nil,
-		missing,
+	addZIP("ascii-override", retryMissing,
 		entry{name: "example/", extra: []byte("up\x0b\x00\x01\x9a\xb0\x0d\x19other/")},
 		entry{name: "other/" + main, data: first.data},
 		entry{name: "other/index.php"},
 	)
-	run(
-		"nul-override",
-		false,
-		nil,
-		missing,
+	addZIP("nul-override", missing,
 		entry{name: "example/", extra: []byte("up\x0c\x00\x01\x9a\xb0\x0d\x19caf\x00é/")},
-		file,
-		index,
-		alias,
+		file, index, alias,
 	)
-	run(
-		"matching-unicode-control",
-		false, first.values, "",
+	addZIP("matching-unicode-control", wantFirst,
 		file, index,
 		entry{name: "example/\x01", legacy: true, extra: []byte("up\x0e\x00\x01\xf1\xa8\xc6\xb5example/\x01")},
 		entry{name: "example/☺"}, alias,
 	)
-	run(
-		"cp437-glyphs",
-		true,
-		second.values,
-		"",
+	addZIP("cp437-glyphs", retrySecond,
 		file,
 		index,
 		entry{name: "example/caf\x82\x7f\t\n\r"},
 		entry{name: "example/café⌂○◙♪"},
 		alias,
 	)
-	run("pcl-nul", true, nil, invalid, file, index, entry{name: "example/a\x00b"}, asset, asset)
+	addZIP("pcl-nul", retryInvalid, file, index, entry{name: "example/a\x00b"}, asset, asset)
 	for _, tc := range []struct {
 		id      string
 		entries []entry
@@ -426,19 +408,19 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		{"bad-local", []entry{file, index, asset}},
 		{"bad-local-after-duplicate", []entry{file, index, asset, asset, {name: "example/bad"}}},
 	} {
-		patch(run(tc.id, true, nil, invalid, tc.entries...), func(data []byte) {
+		patch(addZIP(tc.id, retryInvalid, tc.entries...), func(data []byte) {
 			data[bytes.LastIndex(data, []byte("PK\x03\x04"))] = 'X'
 		})
 	}
 	patch(
-		run("local-utf8", true, second.values, "", entry{name: "example/caf\x82.txt"}, file, index, alias),
+		addZIP("local-utf8", retrySecond, entry{name: "example/caf\x82.txt"}, file, index, alias),
 		func(data []byte) { data[7] |= 8 },
 	)
-	patch(run("local-name", true, second.values, "", asset, file, index, alias), func(data []byte) { data[30] = 'x' })
+	patch(addZIP("local-name", retrySecond, asset, file, index, alias), func(data []byte) { data[30] = 'x' })
 	unicodeDir := entry{name: "cafe/", extra: []byte("up\x0b\x00\x01\xcf\x7f\x2b\x64café/")}
 	cafe := entry{name: "café/" + main, data: first.data}
 	cafeIndex := entry{name: "café/index.php"}
-	patch(run("local-unicode", false, first.values, "", unicodeDir, cafe, cafeIndex), func(data []byte) {
+	patch(addZIP("local-unicode", wantFirst, unicodeDir, cafe, cafeIndex), func(data []byte) {
 		// Give the local name one byte of the extra field and pad the remainder.
 		binary.LittleEndian.PutUint16(data[26:], 6)
 		binary.LittleEndian.PutUint16(data[28:], 14)
@@ -446,74 +428,43 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		clear(data[36:50])
 		binary.LittleEndian.PutUint16(data[38:], 10)
 	})
-	run("unicode", false, first.values, "", unicodeDir, cafe, cafeIndex)
-	run(
-		"flagged-control",
-		false,
-		nil,
-		missing,
+	addZIP("unicode", wantFirst, unicodeDir, cafe, cafeIndex)
+	addZIP("cp437-root", wantFirst, entry{name: "caf\x82/"}, cafe, cafeIndex)
+	addZIP("flagged-control", missing,
 		entry{name: "caf\x01/"},
 		entry{name: "caf☺/" + main, data: first.data},
 		entry{name: "caf☺/index.php"},
 	)
-	run(
-		"cp437-symbol",
-		false,
-		first.values,
-		"",
+	addZIP("cp437-symbol", wantFirst,
 		entry{name: "caf\x01/", legacy: true},
 		entry{name: "caf☺/" + main, data: first.data},
 		entry{name: "caf☺/index.php"},
 	)
-	run(
-		"bad-checksum",
-		false,
-		first.values,
-		"",
+	addZIP("bad-checksum", wantFirst,
 		entry{name: "example/", extra: []byte("up\x0b\x00\x01\x00\x00\x00\x00café/")},
-		file,
-		index,
-		alias,
+		file, index, alias,
 	)
 	patch(
-		run(
-			"unicode-conflict",
-			true,
-			second.values,
-			"",
+		addZIP("unicode-conflict", retrySecond,
 			entry{name: "example/", extra: []byte("up\x0b\x00\x01\x9a\xb0\x0d\x19café/")},
-			file,
-			index,
-			alias,
+			file, index, alias,
 		),
 		func(data []byte) { data[38] = 'x' },
 	)
-	run(
-		"directory-mode",
-		false,
-		first.values,
-		"",
+	addZIP("directory-mode", wantFirst,
 		entry{name: file.name, data: first.data, mode: fs.ModeDir | 0o755},
 		index,
 	)
-	run("pcl-dot", true, first.values, "", file, index, asset, asset, entry{name: "extra/../"}, entry{name: "./"})
-	run("unrelated-conflict", false, nil, invalid, file, index, asset, entry{name: "example/asset/nested/icon"})
-	run(
-		"decoded-collision",
-		true,
-		second.values,
-		"",
+	addZIP("pcl-dot", retryFirst, file, index, asset, asset, entry{name: "extra/../"}, entry{name: "./"})
+	addZIP("unrelated-conflict", invalid, file, index, asset, entry{name: "example/asset/nested/icon"})
+	addZIP("decoded-collision", retrySecond,
 		file,
 		index,
 		entry{name: "example/caf\x82"},
 		entry{name: "example/café"},
 		alias,
 	)
-	run(
-		"raw-root",
-		true,
-		first.values,
-		"",
+	addZIP("raw-root", retryFirst,
 		entry{name: "caf\x82/" + main, data: first.data},
 		entry{name: "caf\x82/index.php"},
 		entry{name: "caf\x82/asset"},
@@ -522,47 +473,34 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	if main == "main.php" {
 		archive(t, add(fixture{ID: "nul-cp437", Filename: "input.zip", Expected: first.values, Path: " é.php"}),
 			entry{name: "example/\x00\x82.php", data: first.data, legacy: true}, index)
-		archive(
-			t,
-			add(
-				fixture{
-					ID:       "raw-candidate",
-					Filename: "input.zip",
-					Expected: first.values,
-					Path:     "caf\x82.php",
-					PclZip:   true,
-				},
-			),
-			entry{name: "example/caf\x82.php", data: first.data},
-			asset,
-			asset,
-		)
+		raw := fixture{
+			ID: "raw-candidate", Filename: "input.zip", Expected: first.values,
+			Path: "caf\x82.php", PclZip: true,
+		}
+		archive(t, add(raw), entry{name: "example/" + raw.Path, data: first.data}, asset, asset)
 	}
-	run("empty", false, nil, invalid)
-	run("empty-dir", false, nil, missing, entry{name: "empty/"})
-	run("metadata", false, nil, invalid, entry{name: "__MACOSX/file"})
-	run("empty-name", false, nil, invalid, file, index, entry{})
-	run("nul", false, nil, missing, file, index, entry{name: "other\x00file"})
-	run("conflict", false, nil, invalid, file, index, entry{name: file.name + "/child"})
-	run("dos-conflict", true, nil, invalid, file, index, entry{name: file.name, mode: fs.ModeDir})
-	run("mixed-write", false, nil, invalid, file, index, entry{name: `example\/file`})
-	run(
-		"skipped",
-		false,
-		first.values,
-		"",
-		file,
-		index,
-		alias,
+	addZIP("empty", invalid)
+	addZIP("empty-dir", missing, entry{name: "empty/"})
+	addZIP("metadata", invalid, entry{name: "__MACOSX/file"})
+	addZIP("empty-name", invalid, file, index, entry{})
+	addZIP("nul", missing, file, index, entry{name: "other\x00file"})
+	addZIP("conflict", invalid, file, index, entry{name: file.name + "/child"})
+	// A DOS directory flag matters only on fallback. A directory can
+	// conflict with a file or keep WordPress at the top level.
+	dir := entry{name: file.name, mode: fs.ModeDir}
+	addZIP("dos-conflict", retryInvalid, file, index, dir)
+	addZIP("dos-conflict-first", retryInvalid, dir, index, file)
+	sibling := entry{name: "__MACOSX", mode: fs.ModeDir}
+	addZIP("dos-sibling-first", retryMissing, sibling, asset, asset, file, index)
+	addZIP("dos-sibling-last", retryMissing, file, index, asset, asset, sibling)
+	addZIP("mixed-write", invalid, file, index, entry{name: `example\/file`})
+	addZIP("skipped", wantFirst,
+		file, index, alias,
 		entry{name: "C:/bad"},
 		entry{name: `\\server\bad`},
 		entry{name: "__MACOSX/file"},
 	)
-	run(
-		"directories",
-		false,
-		first.values,
-		"",
+	addZIP("directories", wantFirst,
 		file,
 		index,
 		entry{name: "./"},
@@ -570,37 +508,29 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		entry{name: "example/foo/../"},
 		entry{name: `example\/`},
 	)
-	run("sibling", false, nil, missing, file, index, entry{name: "extra/../"})
-	run("duplicate-dir", true, second.values, "", file, index, alias, entry{name: "example/"}, entry{name: "example/"})
-	run(
-		"reduced",
-		true,
-		first.values,
-		"",
-		file,
-		index,
-		asset,
-		asset,
+	addZIP("sibling", missing, file, index, entry{name: "extra/../"})
+	addZIP("duplicate-dir", retrySecond, file, index, alias, entry{name: "example/"}, entry{name: "example/"})
+	addZIP("reduced", retryFirst,
+		file, index, asset, asset,
 		entry{name: "./__MACOSX/file"},
 		entry{name: "/../" + file.name, data: second.data},
 		entry{name: "../" + file.name, data: second.data},
 	)
 	for id, prefix := range map[string]string{"slash": "/example/", "dots": "./example/", "internal": "example/./", "repeated": "example//"} {
 		other := entry{name: prefix + main, data: second.data}
-		run(id+"-first", false, first.values, "", other, index, file)
-		run(id+"-last", false, second.values, "", file, index, other)
+		addZIP(id+"-first", wantFirst, other, index, file)
+		addZIP(id+"-last", wantSecond, file, index, other)
 	}
 	for id, payload := range map[string]string{"target": "assets/target.txt", "missing": "missing.txt", "outside": "../outside.txt", "header": first.data} {
 		link := entry{name: file.name, mode: fs.ModeSymlink | 0o777, data: payload}
 		decoy := entry{name: "example/assets/target.txt", data: second.data}
-		var want header
-		failure := missing
+		want := missing
 		if id == "header" {
-			want = first.values
-			failure = ""
+			want = wantFirst
 		}
-		run("link-"+id, false, want, failure, link, index, decoy)
-		run("link-pcl-"+id, true, want, failure, link, index, decoy, asset, asset)
+		addZIP("link-"+id, want, link, index, decoy)
+		want.PclZip = true
+		addZIP("link-pcl-"+id, want, link, index, decoy, asset, asset)
 	}
 }
 

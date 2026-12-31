@@ -57,7 +57,8 @@ can read. See the [scan limits](adr/0002-match-wordpress-zip-header-selection.md
 WPry supports Linux and macOS only. Both use the same directory scanner
 and share tests for symbolic links and named pipes.
 The raw filename test runs on Linux because macOS filesystems can reject
-names that contain invalid UTF-8.
+names that contain invalid UTF-8. The archive cleanup test uses Linux's
+`/proc/self/fd` to detect handles left open after a failed scan or cleanup.
 
 ## Reference environment
 
@@ -94,14 +95,15 @@ For a directory, scan the directory the caller selected. Search only that level.
 
 ## Header values
 
-WordPress ignores ASCII letter case in labels. For example, `Verſion`
-does not match `Version`, so a later `VERSION` line supplies the value.
-Unicode in values stays intact.
+WPry accepts both `<?` and `<?php` before a header. WordPress ignores ASCII
+case in labels. For example, `Verſion` does not match `Version`, so a later
+`VERSION` line supplies the value. Unicode in values stays intact.
 
-WPry accepts both `<?` and `<?php` before a header. WordPress tests the
-captured text before it removes comment terminators and trims whitespace.
-As a result, `Version:0` gives an empty field and `Version: 0` gives `"0"`.
-A plugin or theme name of `"0"` after cleanup counts as missing. PHP preserves
+The first matching label wins, even when its value is empty. WordPress
+tests the captured text before removing comment terminators and trimming
+whitespace. A line containing `Version:0` leaves the field empty and blocks
+a later `Version: 4`. With a space, `Version: 0` gives `"0"`. A plugin or
+theme name of `"0"` after cleanup counts as missing. PHP preserves
 nonbreaking spaces and trims NUL bytes at the ends of the value.
 
 ## Safety and errors

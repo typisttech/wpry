@@ -39,14 +39,31 @@ func readZipFS(file *os.File) (fs.FS, error) {
 		return nil, fmt.Errorf("reading zip: %w", err)
 	}
 	src := &localReader{ReaderAt: file}
-	zr, names, err := packageReader(src, info.Size())
+	size := info.Size()
+	zr, err := zipReader(src, size)
+	// WordPress retries the whole archive. Reopening it also discards
+	// any names decoded before the first inconsistent entry.
+	fallback := err != nil || !consistentDirectory(src, size, zr) || !decodeNames(src, zr.File)
+	if fallback {
+		zr, err = pclZipReader(file, size)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range zr.File {
+			// Check the local header even for entries WordPress will skip.
+			if _, err = f.DataOffset(); err != nil {
+				return nil, zip.ErrFormat
+			}
+		}
+	}
+	zr.File, err = indexEntries(zr.File, fallback)
 	if err != nil {
 		return nil, err
 	}
-	zr.File, err = indexEntries(zr.File, names)
-	if err != nil {
-		return nil, err
-	}
+	return packageRoot(zr)
+}
+
+func packageRoot(zr *zip.Reader) (fs.FS, error) {
 	if len(zr.File) == 0 {
 		return nil, zip.ErrFormat
 	}
@@ -106,10 +123,16 @@ func pclZipName(raw string) string {
 	return name
 }
 
-func indexEntries(files []*zip.File, names []string) ([]*zip.File, error) {
+func indexEntries(files []*zip.File, fallback bool) ([]*zip.File, error) {
 	entries := make([]*zip.File, 0, len(files))
-	for i, f := range files {
-		isDir := resolveEntry(f, names, i)
+	for _, f := range files {
+		isDir := strings.HasSuffix(f.Name, "/")
+		if fallback {
+			// PclZip also honors the DOS directory bit before reducing paths.
+			const dosDirectory = 0x10
+			isDir = isDir || f.ExternalAttrs&dosDirectory != 0
+			f.Name = pclZipName(f.Name)
+		}
 		if skipZipEntry(f) {
 			continue
 		}
@@ -126,7 +149,7 @@ func indexEntries(files []*zip.File, names []string) ([]*zip.File, error) {
 			// PclZip reduced a file write to a directory. Only reject it
 			// after WordPress has validated the reduced name.
 			return nil, zip.ErrFormat
-		} else if dir := prepareZipFile(f, names == nil); dir != "" {
+		} else if dir := prepareZipFile(f, fallback); dir != "" {
 			entries = append(entries, &zip.File{FileHeader: zip.FileHeader{Name: dir}})
 		}
 		entries = append(entries, f)
@@ -138,20 +161,6 @@ func indexEntries(files []*zip.File, names []string) ([]*zip.File, error) {
 	return entries, validateZipPaths(entries)
 }
 
-// resolveEntry sets the name WordPress validates and reports whether
-// the extractor treats this entry as a directory.
-func resolveEntry(f *zip.File, names []string, i int) bool {
-	if names != nil {
-		f.Name = names[i]
-		return strings.HasSuffix(f.Name, "/")
-	}
-	// PclZip also honors the DOS directory flag before reducing paths.
-	const dosDirectory = 0x10
-	isDir := strings.HasSuffix(f.Name, "/") || f.ExternalAttrs&dosDirectory != 0
-	f.Name = pclZipName(f.Name)
-	return isDir
-}
-
 // prepareZipFile returns any extra directory created before the file write.
 func prepareZipFile(f *zip.File, fallback bool) string {
 	if !f.Mode().IsRegular() {
@@ -159,11 +168,11 @@ func prepareZipFile(f *zip.File, fallback bool) string {
 	}
 	// dirname() runs before the write path is cleaned. Even a parent
 	// ending in ".." requires the preceding directory to exist.
-	dir, _ := path.Split(f.Name)
+	dir, base := path.Split(f.Name)
 	if strings.HasSuffix(strings.TrimRight(dir, "/"), "/..") {
 		return zipDirectory(dir)
 	}
-	if fallback || (path.Base(f.Name) != "." && path.Base(f.Name) != "..") {
+	if fallback || (base != "." && base != "..") {
 		return ""
 	}
 

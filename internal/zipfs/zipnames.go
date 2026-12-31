@@ -11,29 +11,31 @@ import (
 	"golang.org/x/text/encoding/charmap"
 )
 
-// zipArchiveNames returns nil when filename consistency checks fail.
-// WordPress then retries with PclZip using the original archive names.
-func zipArchiveNames(src *localReader, files []*zip.File) []string {
-	names := make([]string, len(files))
+// decodeNames applies ZipArchive names in place. A failed check
+// invalidates this reader, including previously decoded names.
+func decodeNames(src *localReader, files []*zip.File) bool {
 	seen := make(map[string]bool, len(files))
-	for i, f := range files {
+	for _, f := range files {
 		raw, flags, extra, ok := src.localHeader(f)
 		if !ok {
-			return nil
+			return false
 		}
 		name, valid := effectiveName(f.Name, f.Comment, f.Flags, f.Extra)
 		local, localValid := effectiveName(raw, "", flags, extra)
+		if !valid || !localValid || name.raw != local.raw || !src.consistent(f, extra) {
+			return false
+		}
 		// libzip compares the stored bytes after Unicode Path overrides.
 		// It decodes CP437 when indexing names for duplicate detection.
 		decoded := decodeZipName(name.raw, name.utf8)
 		decoded, _, _ = strings.Cut(decoded, "\x00")
-		if !valid || !localValid || name.raw != local.raw || !src.consistent(f, extra) || seen[decoded] {
-			return nil
+		if seen[decoded] {
+			return false
 		}
 		seen[decoded] = true
-		names[i] = decoded
+		f.Name = decoded
 	}
-	return names
+	return true
 }
 
 const utf8Flag = 0x800
@@ -126,10 +128,8 @@ func unicodePath(raw string, field []byte) (string, bool) {
 	if len(field) <= 5 || field[0] != 1 || binary.LittleEndian.Uint32(field[1:]) != crc32.ChecksumIEEE([]byte(raw)) {
 		return "", false
 	}
-	if !libzipUTF8(string(field[5:])) {
-		return "", false
-	}
-	return string(field[5:]), true
+	name := string(field[5:])
+	return name, libzipUTF8(name)
 }
 
 // Check every field, including those after the first matching ID.
