@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"hash/crc32"
 	"io"
 	"strings"
@@ -220,13 +221,23 @@ func libzipUTF8(s string) bool {
 type localReader struct {
 	io.ReaderAt
 
-	capture bool
-	offset  int64
-	header  [30]byte
+	indexing bool
+	readErr  error
+	capture  bool
+	offset   int64
+	header   [30]byte
 }
 
 func (r *localReader) ReadAt(p []byte, off int64) (int, error) {
+	if r.readErr != nil {
+		return 0, r.readErr
+	}
 	n, err := r.ReaderAt.ReadAt(p, off)
+	// Some archive/zip probes ignore read errors. Preserve the first I/O
+	// failure across all checks, including the fallback directory scan.
+	if r.indexing && err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		r.readErr = err
+	}
 	if r.capture && n >= len(r.header) {
 		r.offset = off
 		copy(r.header[:], p)
@@ -247,7 +258,7 @@ func (r *localReader) localHeader(f *zip.File) (string, uint16, []byte, bool) {
 		return "", 0, nil, false
 	}
 	fields := make([]byte, total)
-	if _, err := r.ReaderAt.ReadAt(fields, start); err != nil {
+	if _, err := r.ReadAt(fields, start); err != nil {
 		return "", 0, nil, false
 	}
 	return string(fields[:size]), le.Uint16(r.header[6:]), fields[size:], true

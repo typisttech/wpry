@@ -15,10 +15,13 @@ const endSize = 22
 // when Go flags a leading slash or a backslash as insecure.
 func zipReader(src io.ReaderAt, size int64) (*zip.Reader, error) {
 	zr, err := zip.NewReader(src, size)
-	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
+	if errors.Is(err, zip.ErrInsecurePath) && zr != nil {
+		return zr, nil
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil, zip.ErrFormat
 	}
-	return zr, nil
+	return zr, err //nolint:wrapcheck // Preserve the reader error for the caller.
 }
 
 func readRecord(src io.ReaderAt, pos int64, record []byte, signature string) bool {

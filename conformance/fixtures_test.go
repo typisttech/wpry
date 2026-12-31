@@ -367,11 +367,17 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	// PclZip reads the 32-bit local offset even when ZIP64 supplies a
 	// replacement. Duplicate assets force it to read this entry.
 	offsetField := entry{name: asset.name, extra: append([]byte("XX\x08\x00"), make([]byte, 8)...)}
-	patch(addZIP("pcl-zip64-offset", retryInvalid, offsetField, file, index, asset), func(data []byte) {
-		central := data[binary.LittleEndian.Uint32(data[len(data)-6:]):]
-		binary.LittleEndian.PutUint32(central[42:], ^uint32(0))
-		binary.LittleEndian.PutUint16(central[46+len(asset.name):], 1)
-	})
+	zip64Offset := func(id string, offset uint64) {
+		patch(addZIP(id, retryInvalid, offsetField, file, index, asset), func(data []byte) {
+			central := data[binary.LittleEndian.Uint32(data[len(data)-6:]):]
+			binary.LittleEndian.PutUint32(central[42:], ^uint32(0))
+			extra := central[46+len(asset.name):]
+			binary.LittleEndian.PutUint16(extra, 1)
+			binary.LittleEndian.PutUint64(extra[4:], offset)
+		})
+	}
+	zip64Offset("pcl-zip64-offset", 0)
+	zip64Offset("overflow-zip64-offset", ^uint64(0))
 	legacy := entry{name: "example/caf\x82", extra: []byte("XX\x01\x00x")}
 	patch(addZIP("local-cp437", retrySecond, legacy, file, index, alias), func(data []byte) {
 		// Spend one byte of local padding on the UTF-8 spelling.

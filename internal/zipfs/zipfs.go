@@ -2,7 +2,9 @@ package zipfs
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -23,29 +25,47 @@ func Open(filename string) (fs.FS, func() error, error) {
 	//gosec:disable G304,G703 -- Obey users' intentions.
 	file, err := os.Open(filename)
 	if err != nil {
-		return nil, nil, fmt.Errorf("invalid zip: %w", err)
+		return nil, nil, fmt.Errorf("opening zip: %w", err)
 	}
-	fsys, err := readZipFS(file)
+	info, err := file.Stat()
 	if err != nil {
 		_ = file.Close()
-		return nil, nil, fmt.Errorf("invalid zip: %w", err)
+		return nil, nil, fmt.Errorf("reading zip: %w", err)
+	}
+	fsys, err := readZipFS(file, info.Size())
+	if err != nil {
+		_ = file.Close()
+		if errors.Is(err, zip.ErrFormat) {
+			return nil, nil, fmt.Errorf("invalid zip: %w", err)
+		}
+		return nil, nil, fmt.Errorf("reading zip: %w", err)
 	}
 	return fsys, file.Close, nil
 }
 
-func readZipFS(file *os.File) (fs.FS, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("reading zip: %w", err)
+func readZipFS(file io.ReaderAt, size int64) (fs.FS, error) {
+	// An out-of-range ZIP64 offset is malformed input. Keep it from
+	// reaching the OS as a negative seek and looking like an I/O failure.
+	src := &localReader{ReaderAt: io.NewSectionReader(file, 0, size), indexing: true}
+	fsys, err := indexArchive(src, size)
+	// Once published, the filesystem can serve concurrent file reads.
+	src.indexing = false
+	if src.readErr != nil {
+		return nil, src.readErr
 	}
-	src := &localReader{ReaderAt: file}
-	size := info.Size()
+	return fsys, err
+}
+
+func indexArchive(src *localReader, size int64) (fs.FS, error) {
 	zr, err := zipReader(src, size)
 	// WordPress retries the whole archive. Reopening it also discards
 	// any names decoded before the first inconsistent entry.
 	fallback := err != nil || !consistentDirectory(src, size, zr) || !decodeNames(src, zr.File)
+	if src.readErr != nil {
+		return nil, src.readErr
+	}
 	if fallback {
-		zr, err = pclZipReader(file, size)
+		zr, err = pclZipReader(src, size)
 		if err != nil {
 			return nil, err
 		}

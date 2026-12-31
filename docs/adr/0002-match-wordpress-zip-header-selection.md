@@ -71,6 +71,11 @@ archive, WordPress retries the whole ZIP with PclZip. A duplicate asset
 can trigger the retry even when the plugin and theme filenames are unique.
 WPry checks all entries for duplicate decoded names before filtering them.
 
+An I/O error while reading the archive stops the scan. A retry could select
+a different header if a transient read failure made a valid ZIP look
+inconsistent. WPry preserves the original error so callers can distinguish
+a failed read from a malformed archive.
+
 ### Local and central headers
 
 Go's `archive/zip` exposes the central directory name, flags, and extra
