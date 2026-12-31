@@ -86,22 +86,30 @@ The comparisons use WordPress 7.2 and PHP 8.5. Each `result.json` records
 the PHP patch release and libzip version. We tested PHP 8.5.14 with
 libzip 1.11.3 and 1.12.1 on Linux and 1.9.2 in Playground.
 
-With libzip 1.11.3, `normalized-time` triggers PclZip and selects Second
-(2.0). The `matching-time` control retains First (1.0). The `ascii-override`
-case retries with the original name and finds no header. Playground reads
-First in both disputed cases. It also reads First for `zip64-disk-count` and
-`zip64-size`, where both native versions retry and read Second.
+WPry follows the 1.11.3 column on every host. Each row describes a
+[fixture](fixtures_test.go) where the WordPress results differ. First
+and Second identify the headers with versions `1.0` and `2.0`.
+“Retry” means WordPress switched to PclZip. “Missing” means extraction
+succeeded but the package root contained no matching header. “Invalid”
+means WordPress rejected the archive.
 
-With libzip 1.11.3, `nul-override` and `flagged-control` yield no header
-without a retry. Playground reads First for `nul-override` and retries
-`flagged-control`. It also retries `matching-unicode-control` and reads
-Second where 1.11.3 reads First. The suite fails if Playground changes
-libzip while these expectations are in use.
+| Fixture | WPry and WordPress with 1.11.3 | Playground with 1.9.2 | WordPress with 1.12.1 |
+| --- | --- | --- | --- |
+| `normalized-time`, `zip64-disk-count`, `zip64-size` | Retry → Second | First | Retry → Second |
+| `ascii-override` | Retry → Missing | First | Retry → Missing |
+| `flagged-control` | Missing | Retry → Missing | Missing |
+| `matching-unicode-control` | First | Retry → Second | First |
+| `nul-override` | Missing | First | Retry → Second |
+| `overlong` | First | First | Retry → Second |
+| `nul` | Missing | Missing | Retry → Invalid |
+| `nul-cp437`, `zip64-count` (plugin only) | First | First | Retry → Invalid |
+| `partial-zip64` | Retry → Second | Retry → Second | First |
 
-Libzip 1.12.1 agrees on the timestamp and ASCII override cases. It retries
-`nul-override` and `overlong` and reads Second. It retries `nul`, `nul-cp437` and
-`zip64-count` and reports an invalid archive. It reads First without a retry
-for `partial-zip64`. These outcomes apply only to that exact version.
+The `matching-time` control returns First in all three environments.
+The suite checks each exception against the exact libzip version and
+fails if Playground changes versions. A passing run verifies the
+[expected differences](../docs/wordpress-compatibility.md#how-wpry-differs-from-wordpress)
+in ZIP handling as well as the cases where all three agree.
 
 [Mise](../mise.toml) selects Node.js LTS. `npm ci` installs the Playground
 CLI from [`package-lock.json`](package-lock.json) into `node_modules/`.

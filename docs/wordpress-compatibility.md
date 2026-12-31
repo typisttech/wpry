@@ -1,8 +1,56 @@
 # WordPress header compatibility
 
-These decisions define the target for WPry. Some changes still need
-implementation. A successful scan identifies a header. It says nothing about
-the integrity of the whole archive, PHP requirements or theme dependencies.
+WPry reads plugin and theme headers. WordPress also checks whether it can
+install the package. For example, WPry reports a plugin's `Requires PHP`
+value even when the server runs an older PHP version and WordPress
+refuses to install the plugin.
+
+## How WPry differs from WordPress
+
+These examples compare the current CLI with the WordPress 7.2 plugin and
+theme upgraders on a case-sensitive Linux filesystem. The
+[file selection rules](#file-selection) below describe the compatibility
+target, including changes still to come.
+
+| Input | WPry CLI | WordPress |
+| --- | --- | --- |
+| Only `.hidden.php` or `MAIN.PHP` has a plugin header | Reads the header. | The plugin upgrader's `glob('*.php')` skips both names. |
+| The only stylesheet is `Style.css` | Matches the name ignoring case. | Looks for `style.css` and reports a missing stylesheet. |
+| Two PHP files have valid plugin headers | With multiple workers, whichever succeeds first can win. | Reads the first valid plugin in glob order. |
+| A package contains both a plugin and a theme | Returns whichever parser succeeds first. | The chosen installer checks its own package type. |
+| A directory contains `main.php` linked to a readable plugin outside it | Skips the link during discovery. | Can read the linked file. |
+| A UTF-16 file with a byte order mark contains `Plugin Name: Cafe` | Decodes the text and returns `Cafe`. | `get_file_data()` searches the original bytes and misses the label. |
+| A plugin declares `Network: true` | Returns the JSON string `"true"`. | `get_plugin_data()` converts the field to the boolean `true`. |
+
+Pass a file directly to select a particular header. To scan plugin files
+one at a time, use `wpry -parallel=1 ./example` or `WithMaxWorkers(1)` in Go.
+This leaves the filename filters and the CLI's choice between plugin and
+theme unchanged.
+
+### ZIP paths and legacy filenames
+
+WordPress extracts the ZIP before it checks the package. WPry scans it in
+place and reports `file` relative to the [package root](adr/0002-match-wordpress-zip-header-selection.md).
+For a ZIP containing only `example/main.php`, WordPress opens the extracted
+`example/main.php` and WPry reports `main.php`. Both read the same file.
+
+In the [legacy filename example](https://github.com/typisttech/wpry/issues/301),
+WordPress retries extraction with PclZip, which keeps the original bytes.
+The Linux filename is `caf\x82.php`, where `\x82` stands for one byte.
+WPry reads the same plugin from the ZIP and the extracted directory.
+Both CLI runs exit successfully and return `"file": "caf�.php"` in JSON.
+The replacement character appears only in the output. Copying that string
+back into a shell can point to a different filename.
+
+The server's libzip version can also change **which header wins**. In the
+[timestamp example](https://github.com/typisttech/wpry/issues/299), WPry
+and WordPress with libzip 1.11.3 read version `2.0`. Playground with
+libzip 1.9.2 reads `1.0` from the same ZIP. See the
+[results by libzip version](../conformance/reference.md#version-checks).
+
+WPry reads up to 8 KiB per candidate. A damaged image elsewhere in the
+ZIP can prevent WordPress from extracting a package whose header WPry
+can read. See the [scan limits](adr/0002-match-wordpress-zip-header-selection.md#scan-limits).
 
 ## Supported platforms
 
@@ -29,7 +77,7 @@ Keep WPry a standalone Go executable. Only the comparison suite needs PHP.
 
 ## File selection
 
-Apply the same discovery rules in the library and CLI. For a ZIP, first
+Use the same discovery rules in the library and CLI. For a ZIP, first
 determine the [package root and file contents](adr/0002-match-wordpress-zip-header-selection.md).
 For a directory, scan the directory the caller selected. Search only that level.
 

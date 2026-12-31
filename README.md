@@ -36,7 +36,9 @@
 
 ## Features
 
-WPry supports Linux and macOS only.
+WPry supports Linux and macOS only. A successful scan means WPry found a
+header. WordPress can still reject the package during installation.
+See [how WPry differs from WordPress](docs/wordpress-compatibility.md#how-wpry-differs-from-wordpress).
 
 - Parse WordPress plugin headers from PHP files
 - Parse WordPress theme headers from `style.css`
