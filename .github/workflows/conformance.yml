@@ -2,8 +2,6 @@ name: conformance
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 6 * * 1'
   pull_request:
     paths: &inputs
       - '**/*.go'
@@ -42,6 +40,3 @@ jobs:
       - run: go mod download
       - run: node prepare.mjs
       - run: go test -tags conformance -count=1 -v
-      - name: Publish verified versions
-        if: github.event_name == 'schedule' && hashFiles('conformance/_artifacts/proposal.md') != ''
-        run: cat _artifacts/proposal.md >> "$GITHUB_STEP_SUMMARY"

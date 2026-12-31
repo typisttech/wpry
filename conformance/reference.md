@@ -76,9 +76,6 @@ with WordPress will fail the old `Known` expectation.
 
 ## Version checks
 
-Regular runs check the pinned Playground CLI, WordPress, PHP, and libzip
-versions. The [weekly job](../.github/workflows/conformance.yml) tries the
-latest stable Playground CLI and WordPress releases with the configured PHP
-series. It checks that all cases report the same runtime versions. After
-a successful run, it publishes changed pins in the job summary. The
-repository keeps its current pins until a maintainer adopts the change.
+Every run checks the prepared Playground CLI version and the WordPress,
+PHP, and libzip versions reported by each case against the pins in
+[`playground.mjs`](playground.mjs).

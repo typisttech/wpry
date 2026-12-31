@@ -13,7 +13,7 @@ disk space. Exclude third-party hooks and filters. A single reference
 environment keeps results consistent across hosts.
 
 Pin the WordPress revision, PHP and libzip versions for each comparison.
-Propose upgrades automatically and verify the results before adopting them.
+Verify proposed upgrades with the [conformance suite](../conformance/README.md#update-the-pinned-versions) before adopting them.
 Keep WPry a standalone Go executable. Only the comparison suite needs PHP.
 
 ## File selection

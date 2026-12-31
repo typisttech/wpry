@@ -118,9 +118,5 @@ for how the directory layout and duplicate entries affect discovery.
 
 ## Update the pinned versions
 
-1. Open the latest successful weekly [conformance run](https://github.com/typisttech/wpry/actions/workflows/conformance.yml).
-   Look for a verified upgrade candidate in the job summary.
-2. If the summary proposes new versions, copy `PLAYGROUND` and `VERSIONS`
-   into [`playground.mjs`](playground.mjs).
-3. [Prepare and compare](#run-the-comparison) with the new pins. Open a
-   pull request and check that the pinned CI run passes before adoption.
+Edit `PLAYGROUND` and `VERSIONS` in [`playground.mjs`](playground.mjs), then
+[prepare and compare](#run-the-comparison) with the new pins.

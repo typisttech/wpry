@@ -1,12 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { PLAYGROUND, VERSIONS, playground, prepared, proposal, work } from './playground.mjs';
+import { PLAYGROUND, VERSIONS, playground, prepared, work } from './playground.mjs';
 
 mkdirSync(work, { recursive: true });
 const site = mkdtempSync(`${work}/wordpress-`);
-const version = proposal
-    ? execFileSync('npm', ['view', '@wp-playground/cli', 'version'], { encoding: 'utf8' }).trim()
-    : PLAYGROUND;
+const runtime = { site, version: PLAYGROUND };
 writeFileSync(`${work}/blueprint.json`, '{"steps":[]}');
-playground({ site, version }, proposal ? '--wp=latest' : `--wp=${VERSIONS[0]}`);
-writeFileSync(prepared, JSON.stringify({ site, version }));
+playground(runtime, `--wp=${VERSIONS[0]}`);
+writeFileSync(prepared, JSON.stringify(runtime));
