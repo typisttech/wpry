@@ -39,7 +39,7 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           tool_versions: node 26.15.1
-      - run: node run.mjs prepare
+      - run: node prepare.mjs
       - name: Compare offline
         run: |
           sudo --preserve-env=GITHUB_EVENT_NAME,GITHUB_STEP_SUMMARY,MISE_TRUSTED_CONFIG_PATHS unshare --net sh -ec '
