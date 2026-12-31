@@ -60,6 +60,10 @@ reported paths and header selection even when signatures stay the same.
 
 ## Verification
 
+The [conformance suite](../conformance/README.md) compares WPry with
+WordPress Playground. Its [reference](../conformance/reference.md) describes
+the checks and known differences.
+
 Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy
 a minimal deterministic regression test. Share fixtures across plugins and
 themes when both are affected. Generate archives in tests unless the structure

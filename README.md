@@ -222,3 +222,7 @@ This project is a [free software](https://www.gnu.org/philosophy/free-sw.en.html
 ## Contribute
 
 Feedbacks / bug reports / pull requests are welcome.
+
+If WPry and WordPress read different headers, see how to
+[run the conformance suite](conformance/README.md#run-the-comparison) or
+[add your ZIP as a test case](conformance/README.md#test-an-existing-zip).
