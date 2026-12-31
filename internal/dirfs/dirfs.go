@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/typisttech/wpry"
 )
@@ -39,7 +40,7 @@ func absoluteRootPrefix(root *os.Root) string {
 	if err != nil || !os.SameFile(current, opened) {
 		return ""
 	}
-	return strings.TrimRight(absolute, string(filepath.Separator)) + string(filepath.Separator)
+	return strings.TrimSuffix(absolute, "/") + "/"
 }
 
 // directoryFS exposes only root-level candidates. Native [os.Root] methods
@@ -83,9 +84,9 @@ func (d directoryFS) Open(name string) (fs.File, error) {
 		return nil, candidateOpenError(name, err)
 	}
 
-	// The path may change after Stat. Open without blocking on Unix and
+	// The path may change after Stat. Open without blocking and
 	// validate the opened file itself before handing it to a parser.
-	f, err := d.root.OpenFile(path, os.O_RDONLY|nonblockFlag, 0)
+	f, err := d.root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		if _, checkErr := d.regularPath(name); errors.Is(checkErr, wpry.ErrNoHeader) {
 			err = wpry.ErrNoHeader

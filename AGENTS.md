@@ -4,6 +4,9 @@
 - Root package `github.com/typisttech/wpry` is the library: header parsing, encoding normalization, and `fs.FS` helpers.
 - `cmd/wpry` is the CLI. It races plugin and theme parsing for files, directories, and zip archives, then returns the first successful result. If both parses could succeed, the winner is intentionally nondeterministic.
 
+## Platforms
+- Support Linux and macOS only. Keep directory handling in `internal/dirfs` shared across both. See the [platform decision](docs/wordpress-compatibility.md#supported-platforms).
+
 ## Verification
 - Full suite: `go test ./...`
 - Library-only loop: `go test .`

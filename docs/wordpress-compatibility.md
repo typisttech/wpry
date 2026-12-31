@@ -4,6 +4,13 @@ These decisions define the target for WPry. Some changes still need
 implementation. A successful scan identifies a header. It says nothing about
 the integrity of the whole archive, PHP requirements or theme dependencies.
 
+## Supported platforms
+
+WPry supports Linux and macOS only. Both use the same directory scanner
+and share tests for symbolic links and named pipes.
+The raw filename test runs on Linux because macOS filesystems can reject
+names that contain invalid UTF-8.
+
 ## Reference environment
 
 Use the latest stable WordPress core release with its default configuration

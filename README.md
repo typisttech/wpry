@@ -36,6 +36,8 @@
 
 ## Features
 
+WPry supports Linux and macOS only.
+
 - Parse WordPress plugin headers from PHP files
 - Parse WordPress theme headers from `style.css`
 - Parse unzipped plugin and theme directories

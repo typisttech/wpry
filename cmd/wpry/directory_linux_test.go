@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/typisttech/wpry"
 	"github.com/typisttech/wpry/internal/dirfs"
-	"golang.org/x/sys/unix"
 )
 
 func TestRun_RawDirectoryCandidate(t *testing.T) {
@@ -80,77 +78,4 @@ func writeRawCandidateZIP(t *testing.T, name, contents string) string {
 		t.Fatal(err)
 	}
 	return zipPath
-}
-
-func TestRun_UncontainedDirectoryCandidates(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct{ name, contents string }{
-		{"plugin.php", "<?php\n/* Plugin Name: Example */\n"},
-		{"style.css", "/* Theme Name: Example */\n"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			parent := t.TempDir()
-			dir := filepath.Join(parent, "selected")
-			if err := os.Mkdir(dir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(parent, tt.name), []byte(tt.contents), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(dir, tt.name)
-			if err := os.Symlink("../"+tt.name, path); err != nil {
-				t.Fatal(err)
-			}
-			args := []string{"wpry", "-timeout=2s", dir}
-			if err := run(t.Context(), args, io.Discard, io.Discard); !errors.Is(err, wpry.ErrNoHeader) {
-				t.Errorf("directory scan with external link = %v, want no header", err)
-			}
-			if err := run(t.Context(), []string{"wpry", path}, io.Discard, io.Discard); err != nil {
-				t.Errorf("explicit file through external link = %v, want success", err)
-			}
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			if err := unix.Mkfifo(path, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := run(t.Context(), args, io.Discard, io.Discard); !errors.Is(err, wpry.ErrNoHeader) {
-				t.Errorf("directory scan with FIFO = %v, want no header", err)
-			}
-		})
-	}
-}
-
-func TestRun_ContainedDirectoryLinks(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct{ name, contents string }{
-		{"plugin.php", "<?php\n/* Plugin Name: Example */\n"},
-		{"style.css", "/* Theme Name: Example */\n"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			const target = "header.txt"
-			if err := os.WriteFile(filepath.Join(dir, target), []byte(tt.contents), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(dir, tt.name)
-			for _, linkTarget := range []string{target, filepath.Join(dir, target)} {
-				if err := os.Symlink(linkTarget, path); err != nil {
-					t.Fatal(err)
-				}
-				if err := run(t.Context(), []string{"wpry", dir}, io.Discard, io.Discard); err != nil {
-					t.Errorf("directory scan with link to %q = %v, want success", linkTarget, err)
-				}
-				if err := os.Remove(path); err != nil {
-					t.Fatal(err)
-				}
-			}
-		})
-	}
 }
