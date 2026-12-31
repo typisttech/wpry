@@ -135,28 +135,19 @@ func (f unreadableFS) Open(name string) (fs.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
 }
 
-func TestRunDir_ParseError(t *testing.T) {
+func TestRunFS_ParseError(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		file    string
-		wantErr error
-	}{
-		{name: "plugin", file: "plugin.php", wantErr: fs.ErrPermission},
-		{name: "theme", file: "style.css", wantErr: fs.ErrPermission},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, name := range []string{"plugin.php", "style.css"} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			fsys := unreadableFS{fstest.MapFS{tt.file: {}}}
-
-			got := runDir(t.Context(), fsys, config{parallel: 1})
-
-			if !errors.Is(got.Err, tt.wantErr) {
-				t.Errorf("runDir() with %s returned %v, want error matching %v", tt.file, got.Err, tt.wantErr)
+			open := func(string) (fs.FS, func() error, error) {
+				return unreadableFS{fstest.MapFS{name: {}}}, func() error { return nil }, nil
+			}
+			got := runFS(t.Context(), ".", config{parallel: 1}, open)
+			if !errors.Is(got.Err, fs.ErrPermission) {
+				t.Errorf("runFS() error = %v, want %v", got.Err, fs.ErrPermission)
 			}
 		})
 	}

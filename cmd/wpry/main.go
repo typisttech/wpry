@@ -50,9 +50,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 		switch {
 		case fi.IsDir():
-			res = runPackage(ctx, path, cfg, dirfs.Open)
+			res = runFS(ctx, path, cfg, dirfs.Open)
 		case strings.EqualFold(filepath.Ext(path), ".zip"):
-			res = runPackage(ctx, path, cfg, zipfs.Open)
+			res = runFS(ctx, path, cfg, zipfs.Open)
 		default:
 			res = runFile(ctx, path)
 		}
@@ -74,17 +74,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return render(stdout, re)
 }
 
-func runPackage(ctx context.Context, path string, cfg config, open func(string) (fs.FS, func() error, error)) result {
+func runFS(ctx context.Context, path string, cfg config, open func(string) (fs.FS, func() error, error)) result {
 	fsys, closeFS, err := open(path)
 	if err != nil {
 		return result{Err: err}
 	}
 	defer func() { _ = closeFS() }()
 
-	return runDir(ctx, fsys, cfg)
-}
-
-func runDir(ctx context.Context, fsys fs.FS, cfg config) result {
 	plugin := func(ctx context.Context) result {
 		p, pp, err := wpry.ParsePluginFS(ctx, fsys, wpry.WithMaxWorkers(cfg.parallel))
 		return result{Plugin: p, File: pp, Err: err}
