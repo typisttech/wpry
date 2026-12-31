@@ -36,8 +36,8 @@
 
 ## Features
 
-WPry supports Linux and macOS only. A successful scan means WPry found a
-header. WordPress can still reject the package during installation.
+WPry supports Linux and macOS only. WordPress can reject a package
+during installation even when WPry finds a header.
 See [how WPry differs from WordPress](docs/wordpress-compatibility.md#how-wpry-differs-from-wordpress).
 
 - Parse WordPress plugin headers from PHP files
@@ -180,15 +180,13 @@ wpry /path/to/woocommerce.zip
 wpry /path/to/twentytwentynine.zip
 ```
 
-ZIP paths are relative to the [package root](docs/adr/0002-match-wordpress-zip-header-selection.md).
-For example, WPry reports `main.php` when the ZIP contains only `example/main.php`.
-On Linux, WPry can open legacy filenames in both ZIPs and directories.
-JSON replaces invalid UTF-8 bytes with `�`, so the displayed path can differ
-from the filename on disk.
+For ZIPs, `file` is relative to the [package root](GLOSSARY.md#language).
+If the ZIP contains only `example/main.php`, WPry reports `main.php`.
+On Linux, WPry can open [legacy filenames](docs/wordpress-compatibility.md#zip-paths-and-legacy-filenames)
+in ZIPs and directories. JSON replaces invalid UTF-8 bytes with `�`.
 
 Directory scans skip named pipes and links outside the selected directory.
-WPry follows links to regular files inside it when it can resolve them safely.
-You can also pass a file path directly.
+To read a file outside that directory, pass its path directly.
 
 Error result:
 

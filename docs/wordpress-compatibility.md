@@ -9,14 +9,14 @@ refuses to install the plugin.
 
 These examples compare the current CLI with the WordPress 7.2 plugin and
 theme upgraders on a case-sensitive Linux filesystem. The
-[file selection rules](#file-selection) below describe the compatibility
-target, including changes still to come.
+[file selection rules](#file-selection) describe the target for future
+changes to directory scans.
 
 | Input | WPry CLI | WordPress |
 | --- | --- | --- |
 | Only `.hidden.php` or `MAIN.PHP` has a plugin header | Reads the header. | The plugin upgrader's `glob('*.php')` skips both names. |
 | The only stylesheet is `Style.css` | Matches the name ignoring case. | Looks for `style.css` and reports a missing stylesheet. |
-| Two PHP files have valid plugin headers | With multiple workers, whichever succeeds first can win. | Reads the first valid plugin in glob order. |
+| Two PHP files have valid plugin headers | The first worker to find a valid header returns it. | Reads the first valid plugin in glob order. |
 | A package contains both a plugin and a theme | Returns whichever parser succeeds first. | The chosen installer checks its own package type. |
 | A directory contains `main.php` linked to a readable plugin outside it | Skips the link during discovery. | Can read the linked file. |
 | A UTF-16 file with a byte order mark contains `Plugin Name: Cafe` | Decodes the text and returns `Cafe`. | `get_file_data()` searches the original bytes and misses the label. |
@@ -24,8 +24,8 @@ target, including changes still to come.
 
 Pass a file directly to select a particular header. To scan plugin files
 one at a time, use `wpry -parallel=1 ./example` or `WithMaxWorkers(1)` in Go.
-This leaves the filename filters and the CLI's choice between plugin and
-theme unchanged.
+The same filename filters apply with one worker. The CLI still runs the
+theme parser in parallel.
 
 ### ZIP paths and legacy filenames
 
@@ -42,7 +42,7 @@ Both CLI runs exit successfully and return `"file": "caf�.php"` in JSON.
 The replacement character appears only in the output. Copying that string
 back into a shell can point to a different filename.
 
-The server's libzip version can also change **which header wins**. In the
+The server's libzip version can change which header WordPress reads. In the
 [timestamp example](https://github.com/typisttech/wpry/issues/299), WPry
 and WordPress with libzip 1.11.3 read version `2.0`. Playground with
 libzip 1.9.2 reads `1.0` from the same ZIP. See the
@@ -106,9 +106,8 @@ nonbreaking spaces and trims NUL bytes at the ends of the value.
 
 ## Safety and errors
 
-On Linux the CLI opens directory entries by their original filename bytes.
-It uses `os.Root` because `os.DirFS` rejects names that contain invalid UTF-8.
-Only JSON rendering replaces those bytes with U+FFFD.
+The CLI uses `os.Root` to open [legacy filenames](#zip-paths-and-legacy-filenames)
+because `os.DirFS` rejects invalid UTF-8.
 
 During automatic discovery, the CLI may follow a symbolic link only to a
 regular file within the selected directory. An external link could expose
@@ -116,7 +115,8 @@ unrelated data. Opening a named pipe can block indefinitely. Callers who
 supply an `fs.FS` must enforce containment because a virtual filesystem can
 hide the destination of a link. The CLI accepts relative links and direct
 absolute links under the resolved directory. It skips absolute links through
-aliases or chains that the rooted handle cannot resolve. Callers can select an outside file explicitly.
+aliases or chains that the rooted handle cannot resolve. Callers can
+select an outside file explicitly.
 
 Prefer safe processing when WordPress behavior would expose files or exhaust
 resources. For each intentional exception, obtain maintainer approval and
@@ -137,9 +137,9 @@ reported paths and header selection even when signatures stay the same.
 
 ## Verification
 
-The [conformance suite](../conformance/README.md) compares WPry with
-WordPress in Playground and native PHP. Its [reference](../conformance/reference.md) describes
-the checks.
+The [comparison guide](../conformance/README.md) covers Playground and
+native PHP. The [script reference](../conformance/reference.md#scripts)
+lists the inputs and outputs for each command.
 
 Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy
 a minimal deterministic regression test. Share fixtures across plugins and

@@ -66,43 +66,48 @@ WordPress discrepancy and why existing libraries cannot handle it.
 
 ## How WPry selects the extractor
 
+WordPress tries ZipArchive first. If ZipArchive reports an incompatible
+archive, WordPress retries the whole ZIP with PclZip. A duplicate asset
+can trigger the retry even when the plugin and theme filenames are unique.
+WPry checks all entries for duplicate decoded names before filtering them.
+
+### Local and central headers
+
 Go's `archive/zip` exposes the central directory name, flags, and extra
-fields. ZipArchive also checks the local header. A local UTF-8 flag on a
-CP437 name can cause WordPress to retry the entire archive with PclZip.
-A Unicode Path field can make two different names agree.
+fields. ZipArchive also checks the local header. For example, a local
+UTF-8 flag on a CP437 filename can trigger a retry.
 
-WPry records the local header read during `zip.File.DataOffset` and checks
-the lengths against the returned offset. This relies on how Go reads that
-header. It lets Go locate ZIP64 entries and avoids searching compressed
-data for a header signature. The [comparison fixtures](../../conformance/reference.md#zip-comparisons)
-check both outcomes when the local header differs.
+WPry records the local header that Go reads during `zip.File.DataOffset`.
+It checks the field lengths against the returned offset. This relies on
+Go's implementation of `DataOffset`. Go locates ZIP64 entries, and WPry
+avoids mistaking bytes in compressed data for a header signature.
 
-WPry compares local and central name bytes after applying valid Unicode
-Path fields independently in each header. A field can change `cafe/` to
-`café/` when the checksum matches. A conflicting all-ASCII replacement
-triggers PclZip, which uses the original name.
+WPry applies each header's Unicode Path field before comparing the name
+bytes. With a matching checksum, a field can change `cafe/` to `café/`.
+A conflicting ASCII replacement triggers a retry. PclZip uses the
+original filename bytes, including those in the package root.
 
-WPry checks the version, method, DOS timestamp, CRC, and sizes
-against the [libzip consistency rules](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_open.c#L599-L628).
-A malformed extra field or a comment that violates the UTF-8 flag can
-also trigger a retry. WPry follows libzip 1.11.3's byte checks here because
-Go rejects some overlong sequences that libzip accepts. A broken local
-signature prevents both extractors from reading the entry.
+The [libzip consistency checks](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_open.c#L599-L628)
+also cover the version, compression method, raw DOS date and time, CRC,
+and sizes. Two timestamps can represent the same instant but have
+different bytes. That difference can change [which header WordPress reads](../../conformance/reference.md#version-checks).
 
-WPry compares the raw DOS date and time fields. Two encodings of the same
-instant can trigger PclZip and change which header wins. Playground uses
-libzip 1.9.2, which normalizes the times. We follow the newer behavior
-verified with [native PHP](../../conformance/README.md#run-with-native-php).
+Malformed extra fields and invalid UTF-8 in a flagged comment can trigger
+a retry. WPry uses libzip 1.11.3's UTF-8 checks because Go rejects some
+overlong sequences that libzip accepts. A broken local header signature
+prevents both extractors from reading the entry.
 
-WPry checks the recorded directory and local header offsets. If both
-ordinary and ZIP64 records give an entry count, size or offset, they must
-agree. A discrepancy sends WordPress to PclZip.
-Go can compensate for a prefix that shifts the directory. PclZip needs
-the original 32-bit offsets to work, even for a ZIP64 archive. When only
-the entry count requires ZIP64, WPry checks the ZIP64 end record so it
-can still find a header after entry 65,535. Trailing
-data after the ZIP comment or an inconsistent ZIP64 size field can
-trigger a retry.
+### Directory records
+
+WPry checks for the ZIP64 locator before it trusts the ordinary directory
+size. An incorrect size can include the ZIP64 records and still appear
+to end at the right offset. If both records give an entry count, size, or
+offset, the values must agree. When only the entry count needs ZIP64,
+the wider count lets WPry find a header after entry 65,535.
+
+Trailing data after the ZIP comment or inconsistent ZIP64 sizes can
+trigger a retry. Go can compensate for a prefix that shifts the directory.
+PclZip uses the original 32-bit directory and local header offsets.
 
 [PclZip checks the final 22 bytes first](https://github.com/WordPress/wordpress-develop/blob/680ea1425b8004e8df3e10adf0fa62f8a12489b8/src/wp-admin/includes/class-pclzip.php#L4550-L4660).
 If the end record is elsewhere, PclZip searches forward. Go searches
@@ -110,23 +115,17 @@ backward. An earlier record in a ZIP comment can select fewer entries.
 WPry presents Go with a virtual end record after the entries PclZip
 selects. The archive on disk stays unchanged.
 
-WPry checks for duplicate decoded names before filtering entries. A duplicate
-asset can cause a retry even if the header files have distinct names.
-PclZip reduces paths before WordPress skips metadata. It preserves the
-original filename bytes, so WPry also uses those bytes to open the package
-root and the candidate. JSON replaces invalid UTF-8 with U+FFFD.
-
 ## How WPry models writes
 
 ZipArchive uses a trailing slash to identify a directory. PclZip also
-honors the DOS directory bit. Both extractors write a Unix symlink's
-payload as a regular file. WPry reads that payload without following it.
+honors the DOS directory bit and reduces paths before WordPress skips
+metadata. Both extractors write a Unix symlink's payload as a regular
+file. WPry reads those bytes without following the link.
 
 WordPress prepares directories before it writes files. For example,
 `extra/../` leaves an empty `extra/` beside `example/`. The package root
-then stays at the top level. A file that must also be a directory makes
-extraction fail. WPry reports an invalid ZIP for this conflict and never
-retries a failed write.
+then stays at the top level. If a file must also be a directory, the
+write fails. WordPress stops there. WPry reports an invalid ZIP.
 
 Afero keeps the first entry at each path. WPry reverses the validated
 entries so Afero exposes the last write. The CLI reports `main.php` for

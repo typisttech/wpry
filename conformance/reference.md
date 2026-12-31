@@ -1,23 +1,96 @@
 # Conformance suite reference
 
-The suite compares WPry with WordPress running in
-[Playground](https://developer.wordpress.org/playground/developers/local-development/) or native PHP.
-The [compatibility target](../docs/wordpress-compatibility.md) covers more
-behavior than these cases exercise. See the [guide](README.md) to run
-the suite or add an input.
+The [comparison guide](README.md) covers setup, new cases, and failed runs.
+The suite checks the [WordPress compatibility target](../docs/wordpress-compatibility.md)
+against WordPress in Playground or native PHP.
 
 ## Scripts
 
-| File | Responsibility |
+Paths below start in `conformance/`. The [guide](README.md#run-the-comparison)
+uses `mise x --` to run Node.js and npm. Git ignores `node_modules/` and
+`_artifacts/`.
+
+### Setup commands
+
+| Command | Reads | Creates or updates |
+| --- | --- | --- |
+| `go mod download` | `../go.mod` and `../go.sum` | Downloads dependencies to the Go module cache. |
+| `mise trust ../mise.toml` | [`../mise.toml`](../mise.toml) | Records trust under `trusted-configs/` in the mise state directory. |
+| `mise install node` | The Node.js LTS setting in `../mise.toml` | Installs Node.js in the mise data directory. |
+| `npm ci` | [`package.json`](package.json) and [`package-lock.json`](package-lock.json) | Replaces `node_modules/`, including the Playground CLI and its SQLite plugin archive. |
+| `node prepare.mjs` | [`prepare.mjs`](prepare.mjs), [`playground.mjs`](playground.mjs), and `node_modules/.bin/wp-playground-cli` | Writes an empty set of steps to `_artifacts/blueprint.json`. Installs a fresh site in `_artifacts/wordpress-*/`. Saves its absolute path as `site` in `_artifacts/prepared.json`. |
+| `npm install --save-exact @wp-playground/cli@VERSION` | The npm manifests and the requested Playground release | Updates `package.json`, `package-lock.json`, and `node_modules/`. |
+
+### Test commands
+
+[`fixtures_test.go`](fixtures_test.go) generates inputs and copies registered
+ZIPs from [`testdata/`](testdata/) byte for byte. [`compare_test.go`](compare_test.go)
+reads each input with WPry. Go compares the header, path, and error in
+memory. WPry writes no result file.
+
+The [existing ZIP example](README.md#test-an-existing-zip) uses
+`cp /path/to/your.zip testdata/your.zip`. Go reads the copy only after
+you register it with `existingZIP` in `fixtures_test.go`.
+
+| Command | Inputs | Files after the run |
+| --- | --- | --- |
+| `go test -count=1 .` | Go fixtures and registered ZIPs | Go removes the temporary inputs when `TestFixtures` ends. |
+| `mise x -- go test -tags conformance -count=1 -v` | Go fixtures, `_artifacts/prepared.json`, and the site it names | A new `_artifacts/cases-*/` with `oracle.php` and the [case files](#case-files). Each run replaces `_artifacts/blueprint.json`. |
+| `WPRY_NATIVE_WP="$site" go test -tags conformance -count=1 -v` | Go fixtures and the [native site](#native-site-setup) at `$site` | A new `cases-*/` with the [case files](#case-files) under `$TMPDIR`, usually `/tmp`. |
+
+By default, the tagged commands run `TestFixtures` and `TestConformance`.
+The `-count=1` flag disables the Go test cache.
+[`conformance_test.go`](conformance_test.go) generates a separate set of
+inputs for WordPress. The value of `WPRY_NATIVE_WP` selects the runner.
+
+- **Playground** runs when the variable is empty. Go sends case IDs, kinds,
+  and filenames to [`run.mjs`](run.mjs) on standard input. The script copies
+  [`oracle.php`](oracle.php) into the run directory and writes one PHP step
+  per case to the blueprint. [`playground.mjs`](playground.mjs) runs the
+  blueprint with the prepared site.
+- **Native PHP** runs when the variable names a site. Go starts
+  [`native.php`](native.php) once per selected case. PHP loads `oracle.php`
+  from the checkout and `wp-load.php` from the site.
+
+With `-run TestConformance/plugin-sample`, Go generates all inputs but
+compares only `plugin-sample`. Playground still writes every result.
+Native PHP writes only `plugin-sample/result.json`.
+
+### Native site setup
+
+The [native PHP commands](README.md#run-with-native-php) prepare a separate
+WordPress installation. The test reuses that copy for each PHP process.
+
+| Command in the guide | Reads | Creates or updates |
+| --- | --- | --- |
+| `mktemp -d` | The existing `_artifacts/` directory | Creates `_artifacts/native-*/`. The shell saves the path in `$site`. |
+| `node -p` | The `site` field in `_artifacts/prepared.json` | The shell saves the path in `$prepared`. |
+| `cp -a` | All files under `$prepared/` | Copies the site into `$site/`. |
+| `unzip -q` | `node_modules/@wp-playground/cli/sqlite-database-integration.zip` | Extracts `plugin-sqlite-database-integration/` under `$site/wp-content/plugins/`. |
+| `mv` | The extracted plugin directory | Renames it to `sqlite-database-integration/`. |
+| `cp` | The renamed plugin's `db.copy` | Installs the SQLite drop-in as `$site/wp-content/db.php`. |
+
+### Case files
+
+`TestConformance` logs the run directory with `-v` and keeps it after the
+test. Playground mounts that directory at `/cases` and the prepared site
+at `/wordpress`. Native PHP uses the host paths.
+
+Each case has its own directory. These examples start at the run directory.
+
+| Path | Contents |
 | --- | --- |
-| [`prepare.mjs`](prepare.mjs) | Installs a fresh WordPress site and saves the site path in `_artifacts/prepared.json`. |
-| [`run.mjs`](run.mjs) | Reads case IDs, kinds, and filenames from Go on standard input. Runs one PHP request per case and checks runtime versions. |
-| [`playground.mjs`](playground.mjs) | Defines the WordPress and PHP versions and artifact paths. Both scripts use its `playground()` function to mount the site at `/wordpress` and run the Blueprint. |
-| [`fixtures_test.go`](fixtures_test.go) | Generates files, directories, and ZIPs. Copies registered archives from `testdata/` byte for byte. |
-| [`native.php`](native.php) | Checks native runtime versions and runs the WordPress comparison on a Linux site. |
-| [`oracle.php`](oracle.php) | Reads the input with WordPress and saves the result, runtime versions, and `pcl_zip` flag in the case's `result.json`. |
-| [`compare_test.go`](compare_test.go) | Runs the fixtures against WPry with ordinary Go tests. |
-| [`conformance_test.go`](conformance_test.go) | Runs Playground once or native PHP per case and compares WordPress and WPry with the same fixtures. |
+| `plugin-file/custom.txt` | A standalone header generated by Go. |
+| `plugin-dir/package/` | A directory of files generated by Go. |
+| `plugin-sample/input.zip` | A copy of [`testdata/sample.zip`](testdata/sample.zip). Generated ZIPs also use `input.zip`. |
+| `plugin-sample/extracted/sample/sample.php` | The file WordPress extracted. Only ZIP cases have an `extracted/` directory. A failed extraction can leave it empty or incomplete. |
+| `plugin-sample/result.json` | The WordPress outcome from `oracle.php`. Go reads this file for each completed case. |
+
+`result.json` records the header fields in `result`, the error category in
+`error`, and the fallback flag in `pcl_zip`. The `versions` array contains
+the WordPress version and the PHP major and minor versions. The `php`
+and `libzip` fields give the full runtime versions. Go checks WPry's
+reported path against the fixture's `Path` field.
 
 ## What the comparison checks
 
@@ -27,12 +100,13 @@ For a standalone file, WordPress reads the requested fields with
 
 For a ZIP, `unzip_file()` extracts into an empty directory.
 `WP_Upgrader::install_package()` selects the package root. The suite stops
-the installation before WordPress copies any files and checks the selected
-directory. Each case starts a fresh PHP request, so a loaded PclZip class
-sets `pcl_zip` to `true` for that case alone.
+the installation before WordPress copies the package to its destination.
+The plugin or theme upgrader checks the selected directory.
+Each case has its own PHP request. If WordPress loads PclZip, `oracle.php` sets `pcl_zip` to
+`true` for that case alone.
 
 Go checks WordPress against the fixture for the installed libzip version.
-WPry must match the libzip 1.11.3 result.
+WPry must match the [libzip 1.11.3 result](#version-checks).
 The test calls `ParsePlugin` or `ParseTheme` for
 a file and `ParsePluginFS` or `ParseThemeFS` for a directory. ZIPs use the
 same [filesystem](../internal/zipfs/zipfs.go) as the CLI. The test uses
@@ -65,7 +139,7 @@ For optional fields, the suite omits empty strings and preserves `"0"`.
 | `Expected` | [Complete header map](README.md#test-an-existing-zip) for a match. Omit it on errors. |
 | `Error` | Use `missing` for no header or `invalid` for a malformed ZIP. Go checks `wpry.ErrNoHeader` or `zip.ErrFormat` with `errors.Is`. |
 | `Path` | Filename WPry reports for a file or directory, or the path relative to the [package root](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
-| `PclZip` | True when WordPress should load PclZip. The JSON key is `pcl_zip` and defaults to false. |
+| `PclZip` | True when WordPress should load PclZip. The default is false. |
 | `Libzip` | Expected WordPress outcomes keyed by exact libzip version when they differ from 1.11.3. WPry always uses the main expectation. |
 
 ## ZIP comparisons
@@ -89,27 +163,23 @@ libzip 1.11.3 and 1.12.1 on Linux and 1.9.2 in Playground.
 WPry follows the 1.11.3 column on every host. Each row describes a
 [fixture](fixtures_test.go) where the WordPress results differ. First
 and Second identify the headers with versions `1.0` and `2.0`.
-“Retry” means WordPress switched to PclZip. “Missing” means extraction
-succeeded but the package root contained no matching header. “Invalid”
+"Retry" means WordPress switched to PclZip. "Missing" means extraction
+succeeded but the package root contained no matching header. "Invalid"
 means WordPress rejected the archive.
 
 | Fixture | WPry and WordPress with 1.11.3 | Playground with 1.9.2 | WordPress with 1.12.1 |
 | --- | --- | --- | --- |
-| `normalized-time`, `zip64-disk-count`, `zip64-size` | Retry → Second | First | Retry → Second |
-| `ascii-override` | Retry → Missing | First | Retry → Missing |
-| `flagged-control` | Missing | Retry → Missing | Missing |
-| `matching-unicode-control` | First | Retry → Second | First |
-| `nul-override` | Missing | First | Retry → Second |
-| `overlong` | First | First | Retry → Second |
-| `nul` | Missing | Missing | Retry → Invalid |
-| `nul-cp437`, `zip64-count` (plugin only) | First | First | Retry → Invalid |
-| `partial-zip64` | Retry → Second | Retry → Second | First |
+| `normalized-time`, `zip64-disk-count`, `zip64-size` | Retry, then Second | First | Retry, then Second |
+| `ascii-override` | Retry, then Missing | First | Retry, then Missing |
+| `flagged-control` | Missing | Retry, then Missing | Missing |
+| `matching-unicode-control` | First | Retry, then Second | First |
+| `nul-override` | Missing | First | Retry, then Second |
+| `overlong` | First | First | Retry, then Second |
+| `nul` | Missing | Missing | Retry, then Invalid |
+| `nul-cp437`, `zip64-count` for plugins | First | First | Retry, then Invalid |
+| `partial-zip64` | Retry, then Second | Retry, then Second | First |
 
 The `matching-time` control returns First in all three environments.
-The suite checks each exception against the exact libzip version and
-fails if Playground changes versions. A passing run verifies the
-[expected differences](../docs/wordpress-compatibility.md#how-wpry-differs-from-wordpress)
-in ZIP handling as well as the cases where all three agree.
-
-[Mise](../mise.toml) selects Node.js LTS. `npm ci` installs the Playground
-CLI from [`package-lock.json`](package-lock.json) into `node_modules/`.
+Go selects exceptions by exact libzip version. The suite fails if
+Playground changes its libzip version. The [compatibility guide](../docs/wordpress-compatibility.md#how-wpry-differs-from-wordpress)
+covers differences outside the ZIP comparison.
