@@ -31,9 +31,8 @@ Run these commands from `conformance/` on Linux with Go and mise installed.
    or a case. `-count=1` disables the Go test cache.
 
 3. Check the exit status and the case IDs. A passing run exits with zero.
-   Look for passing `plugin-sample` and `theme-truncated` subtests. The four
-   duplicate cases log [`known difference #285`](reference.md#known-differences)
-   before comparing WPry's result. Check that each subtest passes.
+   Check that the `forward` and `reverse` cases pass for both plugins and
+   themes. These cases check which duplicate entry supplies the header.
 
 ## How the scripts work
 

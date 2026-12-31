@@ -49,7 +49,7 @@ func ParsePlugin(r io.Reader) (Plugin, error) {
 	}
 
 	name := extractHeader(s, "plugin_name")
-	if name == "" {
+	if name == "" || name == "0" {
 		return Plugin{}, ErrNoHeader
 	}
 
@@ -92,7 +92,7 @@ func read(r io.Reader) (string, error) {
 }
 
 const (
-	patternHead = `(?mi)^(?:[ \t]*<\?php)?[ \t\/*#@]*`
+	patternHead = `(?mi)^(?:[ \t]*<\?(?:php)?)?[ \t\/*#@]*`
 	patternTail = `:(.*)$`
 )
 
@@ -135,7 +135,8 @@ func extractHeader(s, header string) string {
 	}
 
 	m := re.FindStringSubmatch(s)
-	if len(m) < 2 {
+	// PHP tests the raw capture before cleaning the comment.
+	if len(m) < 2 || m[1] == "0" {
 		return ""
 	}
 	return cleanupHeaderComment(m[1])
@@ -148,18 +149,11 @@ func extractHeader(s, header string) string {
 //
 // [_cleanup_header_comment]: https://developer.wordpress.org/reference/functions/_cleanup_header_comment/
 func cleanupHeaderComment(s string) string {
-	s = strings.TrimSpace(s)
-
-	// Remove comment terminators (*/ or ?>) and all following content,
-	// mirroring WordPress _cleanup_header_comment semantics.
-	// Two passes: first */ then ?>. If */ precedes ?>, the second pass is a
-	// no-op; if ?> precedes */, the first pass truncates at */ and the second
-	// pass then removes the exposed ?>.
 	for _, term := range []string{"*/", "?>"} {
 		if before, _, found := strings.Cut(s, term); found {
-			s = strings.TrimRight(before, " \t")
+			// PCRE's whitespace class includes form feed. PHP trim does not.
+			s = strings.TrimRight(before, " \t\n\r\v\f")
 		}
 	}
-
-	return strings.TrimSpace(s)
+	return strings.Trim(s, " \t\n\r\v\x00")
 }

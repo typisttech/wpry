@@ -15,7 +15,8 @@ the suite or add an input.
 | [`playground.mjs`](playground.mjs) | Defines the WordPress and PHP versions and artifact paths. Both scripts use its `playground()` function to mount the site at `/wordpress` and run the Blueprint. |
 | [`fixtures_test.go`](fixtures_test.go) | Generates files, directories, and ZIPs. Copies registered archives from `testdata/` byte for byte. |
 | [`oracle.php`](oracle.php) | Reads the input with WordPress and saves the result, runtime versions, and `pcl_zip` flag in the case's `result.json`. |
-| [`conformance_test.go`](conformance_test.go) | Generates the fixtures, runs Playground once, then compares the WordPress results with direct calls to WPry in Go subtests. |
+| [`compare_test.go`](compare_test.go) | Runs the fixtures against WPry with ordinary Go tests. |
+| [`conformance_test.go`](conformance_test.go) | Runs Playground once and compares WordPress and WPry with the same fixtures. |
 
 ## What the comparison checks
 
@@ -29,8 +30,7 @@ the installation before WordPress copies any files and checks the selected
 directory. Each case starts a fresh PHP request, so a loaded PclZip class
 sets `pcl_zip` to `true` for that case alone.
 
-Go checks each WordPress result against the fixture. WPry must match that
-result except for [known differences](#known-differences).
+Go checks each WordPress result against the fixture. WPry must match that result.
 The test calls `ParsePlugin` or `ParseTheme` for
 a file and `ParsePluginFS` or `ParseThemeFS` for a directory. ZIPs use the
 same [filesystem](../internal/zipfs/zipfs.go) as the CLI. The test uses
@@ -64,22 +64,26 @@ For optional fields, the suite omits empty strings and preserves `"0"`.
 | `Error` | Use `missing` for no header or `invalid` for a malformed ZIP. Go checks `wpry.ErrNoHeader` or `zip.ErrFormat` with `errors.Is`. |
 | `Path` | Filename WPry reports for a file or directory, or the path relative to the [package root](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
 | `PclZip` | True when WordPress should load PclZip. The JSON key is `pcl_zip` and defaults to false. |
-| `Known` | Expected WPry header for a documented difference. By default WPry must match WordPress. |
 
-## Known differences
+## ZIP comparisons
 
-When duplicate entries write to the same destination, WordPress falls back
-to PclZip and reads the last entry. WPry reads the first
-([#285](https://github.com/typisttech/wpry/issues/285)). The `forward`
-and `reverse` fixtures swap the headers to check both orders for plugins
-and themes. The runner asserts both results. A fix that makes WPry agree
-with WordPress will fail the old `Known` expectation.
+The fixtures distinguish a retry with PclZip from a failed write. Both
+extractors can fail to create a directory or write a file. The suite
+classifies those errors and an empty source as `invalid`. A sole empty
+directory gives a valid package root with a `missing` header.
+
+The `local-utf8`, `local-name`, and `local-unicode` cases change only the
+first local header. The `flagged-control` and `cp437-symbol` cases differ
+in the UTF-8 flag. The `raw-candidate` case checks the bytes in the Go
+path before JSON encoding replaces invalid UTF-8.
 
 ## Version checks
 
 Each case checks the exact WordPress version and PHP major and minor
 versions against [`playground.mjs`](playground.mjs). PHP patch releases
-can vary. The suite does not check libzip or Playground versions.
+can vary. The ZIP comparisons used WordPress 7.2, PHP 8.5.14, and libzip 1.9.2.
+Each `result.json` records the PHP patch release and libzip version.
+The suite does not require those exact versions.
 
 [Mise](../mise.toml) selects Node.js LTS. `npm ci` installs the Playground
 CLI from [`package-lock.json`](package-lock.json) into `node_modules/`.

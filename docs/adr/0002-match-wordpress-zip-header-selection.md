@@ -63,3 +63,51 @@ when a simpler alternative passes the compatibility tests. Consider a
 maintained dependency when it removes substantial custom code and its
 license and security record suit WPry. For custom parsing, document the
 WordPress discrepancy and why existing libraries cannot handle it.
+
+## How WPry selects the extractor
+
+Go's `archive/zip` exposes the central directory name, flags, and extra
+fields. ZipArchive also checks the local header. A local UTF-8 flag on a
+CP437 name can cause WordPress to retry the entire archive with PclZip.
+A Unicode Path field can make two different names agree.
+
+WPry records the local header read during `zip.File.DataOffset` and checks
+the lengths against the returned offset. This relies on how Go reads that
+header. It lets Go locate ZIP64 entries and avoids searching compressed
+data for a header signature. The [comparison fixtures](../../conformance/reference.md#zip-comparisons)
+check both outcomes when the local header differs.
+
+WPry compares local and central name bytes after applying valid Unicode
+Path fields. It checks the version, method, DOS timestamp, CRC, and sizes
+against the [libzip consistency rules](https://github.com/nih-at/libzip/blob/v1.9.2/lib/zip_open.c#L482-L499).
+A malformed extra field or a comment that violates the UTF-8 flag can
+also trigger a retry. WPry follows libzip 1.9.2's byte checks here because
+Go rejects some overlong sequences that libzip accepts. A broken local
+signature prevents both extractors from reading the entry.
+
+WPry compares normalized DOS times because different bit patterns can
+represent the same instant. It also checks the recorded directory offset.
+Go can compensate for a prefix that shifts the directory. PclZip needs
+the original 32-bit offset to work, even for a ZIP64 archive.
+
+WPry then checks for duplicate decoded names before filtering entries. A duplicate
+asset can cause a retry even if the header files have distinct names.
+PclZip reduces paths before WordPress skips metadata. It preserves the
+original filename bytes, so WPry also uses those bytes to open the package
+root and the candidate. JSON replaces invalid UTF-8 with U+FFFD.
+
+## How WPry models writes
+
+ZipArchive uses a trailing slash to identify a directory. PclZip also
+honors the DOS directory bit. Both extractors write a Unix symlink's
+payload as a regular file. WPry reads that payload without following it.
+
+WordPress prepares directories before it writes files. For example,
+`extra/../` leaves an empty `extra/` beside `example/`. The package root
+then stays at the top level. A file that must also be a directory makes
+extraction fail. WPry reports an invalid ZIP for this conflict and never
+retries a failed write.
+
+Afero keeps the first entry at each path. WPry reverses the validated
+entries so Afero exposes the last write. The CLI reports `main.php` for
+`./example/main.php` when `example/` is the sole top-level directory.

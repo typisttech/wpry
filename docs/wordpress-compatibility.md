@@ -33,6 +33,14 @@ For a directory, scan the directory the caller selected. Search only that level.
 - The CLI may return either result when both package types succeed. Each
   parser must independently select the file WordPress would read.
 
+## Header values
+
+WPry accepts both `<?` and `<?php` before a header. WordPress tests the
+captured text before it removes comment terminators and trims whitespace.
+As a result, `Version:0` gives an empty field and `Version: 0` gives `"0"`.
+A plugin or theme name of `"0"` after cleanup counts as missing. PHP preserves
+nonbreaking spaces and trims NUL bytes at the ends of the value.
+
 ## Safety and errors
 
 During automatic discovery, the CLI may follow a symbolic link only to a
@@ -62,7 +70,7 @@ reported paths and header selection even when signatures stay the same.
 
 The [conformance suite](../conformance/README.md) compares WPry with
 WordPress Playground. Its [reference](../conformance/reference.md) describes
-the checks and known differences.
+the checks.
 
 Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy
 a minimal deterministic regression test. Share fixtures across plugins and
