@@ -8,11 +8,14 @@ fields and coverage, see the [suite reference](reference.md).
 
 Run these commands from `conformance/` on Linux with Go and mise installed.
 
-1. Prepare the site with internet access. Mise supplies Node.js.
+1. Prepare the site with internet access. Mise supplies Node.js LTS.
 
    ```sh
    go mod download
-   mise x node@26.15.1 -- node prepare.mjs
+   mise trust ../mise.toml
+   mise install node
+   mise x -- npm ci
+   mise x -- node prepare.mjs
    ```
 
    This records the site in `_artifacts/prepared.json`. Repeat this step
@@ -21,12 +24,11 @@ Run these commands from `conformance/` on Linux with Go and mise installed.
 2. Run the comparison.
 
    ```sh
-   mise x node@26.15.1 -- go test -tags conformance -count=1 -v
+   mise x -- go test -tags conformance -count=1 -v
    ```
 
    Each run regenerates the fixtures, so repeat this step after editing WPry
-   or a case. `-count=1` disables the Go test cache. npm uses its local cache
-   during the comparison. Playground has normal network access.
+   or a case. `-count=1` disables the Go test cache.
 
 3. Check the exit status and the case IDs. A passing run exits with zero.
    Look for passing `plugin-sample` and `theme-truncated` subtests. The four
@@ -108,7 +110,7 @@ To rerun the sample plugin alone, use the following command. Playground
 still reads all fixtures in one batch. Go compares only the selected case.
 
 ```sh
-mise x node@26.15.1 -- go test -tags conformance -count=1 -v -run TestConformance/plugin-sample
+mise x -- go test -tags conformance -count=1 -v -run TestConformance/plugin-sample
 ```
 
 A WordPress failure shows how the result differs from the fixture. A
@@ -118,9 +120,9 @@ for how the directory layout and duplicate entries affect discovery.
 
 ## Update the pinned versions
 
-In [`playground.mjs`](playground.mjs), `PLAYGROUND` selects the CLI version.
-`VERSIONS` lists the WordPress, PHP, and libzip versions in that order.
-The first entry selects WordPress. Playground supplies the PHP patch
-version and libzip. To change PHP series, also change `--php=8.5`.
+Set `WORDPRESS` and `PHP` in [`playground.mjs`](playground.mjs). Use the
+major and minor version for PHP, such as `8.5`.
 
-After editing the pins, [prepare and compare](#run-the-comparison).
+To change Playground, run `mise x -- npm install --save-exact @wp-playground/cli@VERSION`
+with the desired version. Commit `package.json` and `package-lock.json` together.
+After changing versions, [prepare and compare](#run-the-comparison).

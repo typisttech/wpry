@@ -12,7 +12,7 @@ Enable ZipArchive. Use an empty, writable extraction directory with enough
 disk space. Exclude third-party hooks and filters. A single reference
 environment keeps results consistent across hosts.
 
-Pin the WordPress revision, PHP and libzip versions for each comparison.
+Pin the WordPress version and PHP major and minor versions for each comparison.
 Verify proposed upgrades with the [conformance suite](../conformance/README.md#update-the-pinned-versions) before adopting them.
 Keep WPry a standalone Go executable. Only the comparison suite needs PHP.
 

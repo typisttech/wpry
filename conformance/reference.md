@@ -10,9 +10,9 @@ the suite or add an input.
 
 | File | Responsibility |
 | --- | --- |
-| [`prepare.mjs`](prepare.mjs) | Installs a fresh WordPress site and saves the site path and Playground CLI version in `_artifacts/prepared.json`. |
+| [`prepare.mjs`](prepare.mjs) | Installs a fresh WordPress site and saves the site path in `_artifacts/prepared.json`. |
 | [`run.mjs`](run.mjs) | Reads case IDs, kinds, and filenames from Go on standard input. Runs one PHP request per case and checks runtime versions. |
-| [`playground.mjs`](playground.mjs) | Defines the version pins and artifact paths. Both scripts use its `playground()` function to mount the site at `/wordpress` and run the Blueprint. |
+| [`playground.mjs`](playground.mjs) | Defines the WordPress and PHP versions and artifact paths. Both scripts use its `playground()` function to mount the site at `/wordpress` and run the Blueprint. |
 | [`fixtures_test.go`](fixtures_test.go) | Generates files, directories, and ZIPs. Copies registered archives from `testdata/` byte for byte. |
 | [`oracle.php`](oracle.php) | Reads the input with WordPress and saves the result, runtime versions, and `pcl_zip` flag in the case's `result.json`. |
 | [`conformance_test.go`](conformance_test.go) | Generates the fixtures, runs Playground once, then compares the WordPress results with direct calls to WPry in Go subtests. |
@@ -77,6 +77,9 @@ with WordPress will fail the old `Known` expectation.
 
 ## Version checks
 
-Every run checks the prepared Playground CLI version and the WordPress,
-PHP, and libzip versions reported by each case against the pins in
-[`playground.mjs`](playground.mjs).
+Each case checks the exact WordPress version and PHP major and minor
+versions against [`playground.mjs`](playground.mjs). PHP patch releases
+can vary. The suite does not check libzip or Playground versions.
+
+[Mise](../mise.toml) selects Node.js LTS. `npm ci` installs the Playground
+CLI from [`package-lock.json`](package-lock.json) into `node_modules/`.

@@ -7,6 +7,7 @@ on:
       - '**/*.go'
       - go.mod
       - go.sum
+      - mise.toml
       - conformance/**
       - .github/workflows/conformance.yml
   push:
@@ -35,8 +36,7 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
-        with:
-          tool_versions: node 26.15.1
+      - run: npm ci
       - run: go mod download
       - run: node prepare.mjs
       - run: go test -tags conformance -count=1 -v

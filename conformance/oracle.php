@@ -98,7 +98,7 @@ function headers($kind, $input) {
 $input = "/cases/$case/$filename";
 $result = headers($kind, $input);
 file_put_contents("/cases/$case/result.json", json_encode([
-    'versions' => [get_bloginfo('version'), PHP_VERSION, ZipArchive::LIBZIP_VERSION],
+    'versions' => [get_bloginfo('version'), PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION],
     'pcl_zip' => class_exists('PclZip', false),
     'result' => is_array($result) ? $result : null,
     'error' => is_string($result) ? $result : '',
