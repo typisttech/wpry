@@ -54,28 +54,27 @@ func consistentDirectory(src io.ReaderAt, size int64, zr *zip.Reader) bool {
 	if !readRecord(src, pos, end[:], "PK\x05\x06") {
 		return false
 	}
+	// A conflicting ordinary size can include the ZIP64 records and look
+	// consistent on its own. Check the locator before trusting that size.
+	var locator [20]byte
+	loc := pos - int64(len(locator))
+	if loc >= 0 && readRecord(src, loc, locator[:], "PK\x06\x07") {
+		return consistentZIP64(src, loc, locator[:], end[:], uint64(len(zr.File)))
+	}
 	le := binary.LittleEndian
 	offset, length := le.Uint32(end[16:]), le.Uint32(end[12:])
-	if int64(offset)+int64(length) == pos {
-		return le.Uint32(end[4:]) == 0 && le.Uint16(end[8:]) == le.Uint16(end[10:]) &&
-			int(le.Uint16(end[10:])) == len(zr.File)
-	}
-	return consistentZIP64(src, pos, end[:], uint64(len(zr.File)))
+	return int64(offset)+int64(length) == pos && le.Uint32(end[4:]) == 0 &&
+		le.Uint16(end[8:]) == le.Uint16(end[10:]) && int(le.Uint16(end[10:])) == len(zr.File)
 }
 
 // Even when only the count overflows, the central directory ends at
 // the ZIP64 end record. Its locator precedes the ordinary end record.
-func consistentZIP64(src io.ReaderAt, pos int64, end []byte, count uint64) bool {
-	var locator [20]byte
+func consistentZIP64(src io.ReaderAt, loc int64, locator, end []byte, count uint64) bool {
 	var wide [56]byte
-	loc := pos - int64(len(locator))
-	if loc < int64(len(wide)) {
-		return false
-	}
-	if !readRecord(src, loc, locator[:], "PK\x06\x07") {
-		return false
-	}
 	le := binary.LittleEndian
+	if loc < int64(len(wide)) || le.Uint32(locator[16:]) != 1 {
+		return false
+	}
 	at := le.Uint64(locator[8:])
 	if at > math.MaxInt64 || at > uint64(loc)-uint64(len(wide)) {
 		return false

@@ -221,7 +221,7 @@ func archive(t *testing.T, path string, entries ...entry) {
 // comparison varies with the installed libzip version.
 func libzipOutcomes(id string, first, second header) map[string]outcome {
 	switch id {
-	case "normalized-time", "ascii-override", "zip64-disk-count":
+	case "normalized-time", "ascii-override", "zip64-disk-count", "zip64-size":
 		return map[string]outcome{"1.9.2": {Result: first}}
 	case "matching-unicode-control":
 		return map[string]outcome{"1.9.2": {Result: second, PclZip: true}}
@@ -275,6 +275,16 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		t.Helper()
 		rewrite(path, func(data []byte) []byte { edit(data); return data })
 	}
+	rewrite(run("zip64-size", true, second.values, "", asset, file, index, alias), func(data []byte) []byte {
+		// The ordinary size incorrectly includes the ZIP64 end record and
+		// locator, so the directory appears to end at the ordinary record.
+		end := slices.Clone(data[len(data)-22:])
+		le := binary.LittleEndian
+		le.PutUint32(end[12:], le.Uint32(end[12:])+76)
+		data = zip64Directory(data)
+		copy(data[len(data)-22:], end)
+		return data
+	})
 	rewrite(run("zip64-disk-count", true, second.values, "", asset, file, index, alias), func(data []byte) []byte {
 		data = zip64Directory(data)
 		end := data[len(data)-22:]

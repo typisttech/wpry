@@ -89,8 +89,8 @@ libzip 1.11.3 and 1.12.1 on Linux and 1.9.2 in Playground.
 With libzip 1.11.3, `normalized-time` triggers PclZip and selects Second
 (2.0). The `matching-time` control retains First (1.0). The `ascii-override`
 case retries with the original name and finds no header. Playground reads
-First in both disputed cases. It also reads First for `zip64-disk-count`,
-where both native versions retry and read Second.
+First in both disputed cases. It also reads First for `zip64-disk-count` and
+`zip64-size`, where both native versions retry and read Second.
 
 With libzip 1.11.3, `nul-override` and `flagged-control` yield no header
 without a retry. Playground reads First for `nul-override` and retries
