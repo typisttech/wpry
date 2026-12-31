@@ -28,7 +28,7 @@ type fixture struct {
 	Filename string `json:"filename"`
 	Expected any    `json:"expected"`
 	Path     string `json:"path,omitempty"`
-	Fallback bool   `json:"fallback"`
+	PclZip   bool   `json:"pcl_zip"`
 	Known    header `json:"known,omitzero"`
 }
 
@@ -84,14 +84,14 @@ func cases(kind, label, mainFile, other string) []fixture {
 	// PclZip keeps the last entry. WPry currently reads the first (#285).
 	duplicate := func(id string, a, b header) {
 		file := add(fixture{
-			ID: id, Filename: zipName, Expected: b, Path: mainFile, Fallback: true, Known: a,
+			ID: id, Filename: zipName, Expected: b, Path: mainFile, PclZip: true, Known: a,
 		})
 		archive(file, entry{mainFile, content(a)}, entry{mainFile, content(b)}, entry{"index.php", ""})
 	}
 	duplicate("forward", first, second)
 	duplicate("reverse", second, first)
 
-	write(add(fixture{ID: "invalid", Filename: zipName, Expected: invalid, Fallback: true}), "broken")
+	write(add(fixture{ID: "invalid", Filename: zipName, Expected: invalid, PclZip: true}), "broken")
 
 	existingZIP := func(filename string, f fixture) {
 		data, err := archives.ReadFile("testdata/" + filename)
@@ -106,7 +106,7 @@ func cases(kind, label, mainFile, other string) []fixture {
 	}
 
 	// The local file header and main.php are intact, but the central directory is missing.
-	existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, Fallback: true})
+	existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, PclZip: true})
 	return tests
 }
 

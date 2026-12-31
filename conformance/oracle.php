@@ -62,6 +62,6 @@ $input = "/cases/$case/$filename";
 $result = headers($kind, $input);
 file_put_contents("/cases/$case/result.json", json_encode([
     'versions' => [get_bloginfo('version'), PHP_VERSION, ZipArchive::LIBZIP_VERSION],
-    'fallback' => class_exists('PclZip', false),
+    'pcl_zip' => class_exists('PclZip', false),
     'result' => $result,
 ], JSON_THROW_ON_ERROR));

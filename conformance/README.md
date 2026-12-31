@@ -68,11 +68,11 @@ for the WordPress calls behind each result.
    Put the call outside the package type check.
 
    ```go
-   existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, Fallback: true})
+   existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, PclZip: true})
    ```
 
 3. Change the filename to `your.zip` and give the case a unique ID.
-   Set the [expected result, reported path, and fallback](reference.md#fixture-fields).
+   Set the [expected result, reported path, and PclZip flag](reference.md#fixture-fields).
    For `sample/sample.php`, the package root is `sample`, so `Path` is
    `"sample.php"`.
 

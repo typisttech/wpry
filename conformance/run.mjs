@@ -20,11 +20,11 @@ process.env.npm_config_offline = 'true';
 playground(runtime, '--wordpress-install-mode=install-from-existing-files-if-needed', `--mount=${cases}:/cases`);
 
 let versions;
-for (const { id, kind, filename, expected, path, fallback, known } of tests) {
+for (const { id, kind, filename, expected, path, pcl_zip, known } of tests) {
     const folder = `${cases}/${id}`;
     const wp = JSON.parse(readFileSync(`${folder}/result.json`));
     versions ??= proposal ? wp.versions : VERSIONS;
-    assert.deepEqual(wp, { versions, result: expected, fallback }, id);
+    assert.deepEqual(wp, { versions, result: expected, pcl_zip }, id);
 
     const proc = spawnSync(`${work}/wpry`, ['-parallel', '1', `${folder}/${filename}`]);
     if (proc.error) throw proc.error;

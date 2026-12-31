@@ -14,7 +14,7 @@ the suite or add an input.
 | [`run.mjs`](run.mjs) | Reads the saved settings, runs the Go generator, and writes a Playground Blueprint with one PHP request per case. It compares the results and checks WPry's path. |
 | [`playground.mjs`](playground.mjs) | Defines the version pins and artifact paths. Both scripts use its `playground()` function to mount the site at `/wordpress` and run the Blueprint. |
 | [`fixtures.go`](fixtures.go) | Creates a directory for each case and prints the expectations as JSON. It embeds `testdata/*.zip` and copies each registered archive byte for byte to `input.zip`. |
-| [`oracle.php`](oracle.php) | Reads the input with WordPress and saves the result, runtime versions, and PclZip fallback flag in the case's `result.json`. |
+| [`oracle.php`](oracle.php) | Reads the input with WordPress and saves the result, runtime versions, and `pcl_zip` flag in the case's `result.json`. |
 
 ## What the comparison checks
 
@@ -26,7 +26,7 @@ For a ZIP, `unzip_file()` extracts into an empty directory.
 `WP_Upgrader::install_package()` selects the package root. The suite stops
 the installation before WordPress copies any files and checks the selected
 directory. Each case starts a fresh PHP request, so a loaded PclZip class
-indicates fallback for that case alone.
+sets `pcl_zip` to `true` for that case alone.
 
 The runner checks the WordPress result against the fixture. It then
 runs WPry with `-parallel 1` on the original input. One plugin worker
@@ -43,7 +43,7 @@ separately. The suite does not test parallel plugin selection.
 | `Filename` | Name of the input inside the case directory. `existingZIP` sets this to `input.zip`. |
 | `Expected` | WordPress result. Use `header{"Sample", "2.3"}` for a match, `missing` for no header, or `invalid` for a ZIP rejected with `incompatible_archive`. Other unexpected WordPress errors stop the run. |
 | `Path` | Filename WPry reports for a file or directory, or the [package-relative path](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
-| `Fallback` | True when WordPress should load PclZip. The default is false. |
+| `PclZip` | True when WordPress should load PclZip. The JSON key is `pcl_zip` and defaults to false. |
 | `Known` | Expected WPry header for a documented difference. By default WPry must match WordPress. |
 
 ## Known differences
