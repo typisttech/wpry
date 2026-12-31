@@ -94,7 +94,9 @@ instant can trigger PclZip and change which header wins. Playground uses
 libzip 1.9.2, which normalizes the times. We follow the newer behavior
 verified with [native PHP](../../conformance/README.md#run-with-native-php).
 
-WPry also checks the recorded directory and local header offsets.
+WPry checks the recorded directory and local header offsets. If both
+ordinary and ZIP64 records give an entry count, size or offset, they must
+agree. A discrepancy sends WordPress to PclZip.
 Go can compensate for a prefix that shifts the directory. PclZip needs
 the original 32-bit offsets to work, even for a ZIP64 archive. When only
 the entry count requires ZIP64, WPry checks the ZIP64 end record so it

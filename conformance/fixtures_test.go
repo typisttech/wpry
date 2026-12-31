@@ -221,7 +221,7 @@ func archive(t *testing.T, path string, entries ...entry) {
 // comparison varies with the installed libzip version.
 func libzipOutcomes(id string, first, second header) map[string]outcome {
 	switch id {
-	case "normalized-time", "ascii-override":
+	case "normalized-time", "ascii-override", "zip64-disk-count":
 		return map[string]outcome{"1.9.2": {Result: first}}
 	case "matching-unicode-control":
 		return map[string]outcome{"1.9.2": {Result: second, PclZip: true}}
@@ -275,6 +275,17 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		t.Helper()
 		rewrite(path, func(data []byte) []byte { edit(data); return data })
 	}
+	rewrite(run("zip64-disk-count", true, second.values, "", asset, file, index, alias), func(data []byte) []byte {
+		data = zip64Directory(data)
+		end := data[len(data)-22:]
+		wide := data[len(data)-98:]
+		// Only the directory size uses the ZIP64 sentinel. The ordinary
+		// per-disk count disagrees with the four entries in the wide record.
+		binary.LittleEndian.PutUint16(end[8:], 1)
+		copy(end[10:12], wide[32:34])
+		copy(end[16:], wide[48:52])
+		return data
+	})
 	patch(run("disk-count", true, second.values, "", asset, file, index, alias), func(data []byte) {
 		binary.LittleEndian.PutUint16(data[len(data)-14:], 1)
 	})

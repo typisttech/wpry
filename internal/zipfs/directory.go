@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 )
 
 const endSize = 22
@@ -59,12 +60,12 @@ func consistentDirectory(src io.ReaderAt, size int64, zr *zip.Reader) bool {
 		return le.Uint32(end[4:]) == 0 && le.Uint16(end[8:]) == le.Uint16(end[10:]) &&
 			int(le.Uint16(end[10:])) == len(zr.File)
 	}
-	return consistentZIP64(src, pos, uint64(len(zr.File)))
+	return consistentZIP64(src, pos, end[:], uint64(len(zr.File)))
 }
 
 // Even when only the count overflows, the central directory ends at
 // the ZIP64 end record. Its locator precedes the ordinary end record.
-func consistentZIP64(src io.ReaderAt, pos int64, count uint64) bool {
+func consistentZIP64(src io.ReaderAt, pos int64, end []byte, count uint64) bool {
 	var locator [20]byte
 	var wide [56]byte
 	loc := pos - int64(len(locator))
@@ -76,19 +77,40 @@ func consistentZIP64(src io.ReaderAt, pos int64, count uint64) bool {
 	}
 	le := binary.LittleEndian
 	at := le.Uint64(locator[8:])
-	if at > uint64(loc)-uint64(len(wide)) {
+	if at > math.MaxInt64 || at > uint64(loc)-uint64(len(wide)) {
 		return false
 	}
-	//gosec:disable G115 -- The locator offset above bounds at below MaxInt64.
 	if !readRecord(src, int64(at), wide[:], "PK\x06\x06") {
 		return false
 	}
-	if le.Uint64(wide[16:]) != 0 || le.Uint64(wide[24:]) != count {
+	if le.Uint64(wide[4:]) != uint64(loc)-at-12 || le.Uint64(wide[16:]) != 0 {
 		return false
 	}
-	offset := le.Uint64(wide[48:])
-	return le.Uint64(wide[4:]) == uint64(loc)-at-12 && le.Uint64(wide[32:]) == count &&
-		offset <= at && le.Uint64(wide[40:]) == at-offset
+	if le.Uint64(wide[24:]) != count || le.Uint64(wide[32:]) != count {
+		return false
+	}
+	return matchingDirectoryFields(end, at, count, le.Uint64(wide[40:]), le.Uint64(wide[48:]))
+}
+
+// A ZIP64 end record replaces only sentinel values. All other fields
+// must agree with the ordinary record before ZipArchive can open it.
+// https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_open.c#L931-L934
+func matchingDirectoryFields(end []byte, at, count, size, offset uint64) bool {
+	le := binary.LittleEndian
+	if offset > at || size != at-offset {
+		return false
+	}
+	for i, expected := range []uint64{0, 0, count, count} {
+		if field := le.Uint16(end[4+2*i:]); field != math.MaxUint16 && uint64(field) != expected {
+			return false
+		}
+	}
+	for i, expected := range []uint64{size, offset} {
+		if field := le.Uint32(end[12+4*i:]); field != math.MaxUint32 && uint64(field) != expected {
+			return false
+		}
+	}
+	return true
 }
 
 // PclZip first tries the final 22 bytes. Otherwise it searches forward
