@@ -33,6 +33,32 @@ function package_root($zip) {
     return $result->get_error_message();
 }
 
+function header_fields($kind) {
+    $fields = [
+        'name' => "$kind name",
+        'uri' => "$kind uri",
+        'description' => 'description',
+        'version' => 'version',
+        'author' => 'author',
+        'author_uri' => 'author uri',
+        'requires_wp' => 'requires at least',
+        'requires_php' => 'requires php',
+        'license' => 'license',
+        'license_uri' => 'license uri',
+        'text_domain' => 'text domain',
+        'domain_path' => 'domain path',
+    ];
+    return $fields + ($kind === 'plugin' ? [
+        'network' => 'network',
+        'update_uri' => 'update uri',
+        'requires_plugins' => 'requires plugins',
+    ] : [
+        'tested_up_to' => 'tested up to',
+        'tags' => 'tags',
+        'template' => 'template',
+    ]);
+}
+
 function headers($kind, $input) {
     if (str_ends_with($input, '.zip')) {
         $input = package_root($input);
@@ -40,7 +66,13 @@ function headers($kind, $input) {
             return 'invalid';
         }
     }
+    $fields = header_fields($kind);
     if (is_dir($input)) {
+        // Core matches labels case-insensitively. Lowercase extra keys retain
+        // raw values on the selected plugin even when core converts Network.
+        if ($kind === 'plugin') {
+            add_filter('extra_plugin_headers', fn($extra) => array_merge($extra, array_values($fields)));
+        }
         $checker = $kind === 'plugin' ? new Plugin_Upgrader() : new Theme_Upgrader();
         $checker->generic_strings();
         $result = $checker->check_package(trailingslashit($input));
@@ -51,11 +83,16 @@ function headers($kind, $input) {
                 default => throw new RuntimeException($result->get_error_message()),
             };
         }
-        $data = $kind === 'plugin' ? $checker->new_plugin_data : $checker->new_theme_data;
+        if ($kind === 'plugin') {
+            $data = array_map(fn($label) => $checker->new_plugin_data[$label], $fields);
+        } else {
+            // The theme checker reads only a subset of the stylesheet fields.
+            $data = get_file_data(trailingslashit($input).'style.css', $fields);
+        }
     } else {
-        $data = get_file_data($input, ['Name' => ucfirst($kind).' Name', 'Version' => 'Version']);
+        $data = get_file_data($input, $fields);
     }
-    return empty($data['Name']) ? 'missing' : ['name' => $data['Name'], 'version' => $data['Version']];
+    return empty($data['name']) ? 'missing' : array_filter($data, fn($value) => $value !== '');
 }
 
 $input = "/cases/$case/$filename";

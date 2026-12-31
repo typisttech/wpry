@@ -30,9 +30,24 @@ sets `pcl_zip` to `true` for that case alone.
 
 The runner checks the WordPress result against the fixture. It then
 runs WPry with `-parallel 1` on the original input. One plugin worker
-makes the candidate order repeatable. A successful comparison checks the
-name and version. It ignores other metadata and checks WPry's `file` field
-separately. The suite does not test parallel plugin selection.
+makes the candidate order repeatable. The suite does not test parallel
+plugin selection.
+
+## Header values
+
+The runner compares the entire `plugin` or `theme` object. Missing,
+unexpected, or changed fields fail the case. The generated headers
+exercise every field in [`Plugin`](../plugin.go) and [`Theme`](../theme.go).
+The sample ZIP checks that absent fields stay absent. The runner checks
+WPry's `file` separately.
+
+The comparison uses the strings WordPress reads before it converts
+metadata for display or installation. For plugins, the `extra_plugin_headers`
+filter requests raw fields under lowercase keys. This preserves values
+such as `Network` when core converts its own copy to a boolean. For
+themes, the upgrader reads only a subset of fields. After it accepts
+the package, `get_file_data()` reads all supported fields from `style.css`.
+For optional fields, the suite omits empty strings and preserves `"0"`.
 
 ## Fixture fields
 
@@ -41,7 +56,7 @@ separately. The suite does not test parallel plugin selection.
 | `ID` | Unique case name. The generator adds `plugin-` or `theme-`. |
 | `Kind` | Package type set by the generator. |
 | `Filename` | Name of the input inside the case directory. `existingZIP` sets this to `input.zip`. |
-| `Expected` | WordPress result. Use `header{"Sample", "2.3"}` for a match, `missing` for no header, or `invalid` for a ZIP rejected with `incompatible_archive`. Other unexpected WordPress errors stop the run. |
+| `Expected` | WordPress result. Use a [complete header map](README.md#test-an-existing-zip) for a match, `missing` for no header, or `invalid` for a ZIP rejected with `incompatible_archive`. Unexpected WordPress errors stop the run. |
 | `Path` | Filename WPry reports for a file or directory, or the [package-relative path](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
 | `PclZip` | True when WordPress should load PclZip. The JSON key is `pcl_zip` and defaults to false. |
 | `Known` | Expected WPry header for a documented difference. By default WPry must match WordPress. |

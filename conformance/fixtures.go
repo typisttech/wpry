@@ -12,14 +12,52 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 //go:embed testdata/*.zip
 var archives embed.FS
 
-type header struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
+type header map[string]string
+
+type generatedHeader struct {
+	values header
+	data   string
+}
+
+func makeHeader(kind, label, order, version string) generatedHeader {
+	values := header{}
+	var data strings.Builder
+	data.WriteString("/*\n")
+	field := func(key, name, value string) {
+		values[key] = value
+		data.WriteString(name + ": " + value + "\n")
+	}
+
+	slug := strings.ToLower(order) + "-" + kind
+	field("name", label+" Name", order+" "+kind)
+	field("uri", label+" URI", "https://example.com/"+slug)
+	field("version", "Version", version)
+	field("description", "Description", "Description of "+slug)
+	field("author", "Author", order+" Author")
+	field("author_uri", "Author URI", "https://example.com/authors/"+slug)
+	field("requires_wp", "Requires at least", "6.0")
+	field("requires_php", "Requires PHP", "8.0")
+	field("license", "License", "GPL-2.0-or-later")
+	field("license_uri", "License URI", "https://www.gnu.org/licenses/gpl-2.0.html")
+	field("text_domain", "Text Domain", slug)
+	field("domain_path", "Domain Path", "/languages")
+	if kind == "plugin" {
+		field("update_uri", "Update URI", "https://example.com/updates/"+slug)
+		field("requires_plugins", "Requires Plugins", "woocommerce, akismet")
+		field("network", "Network", "true")
+	} else {
+		field("tested_up_to", "Tested up to", "6.5")
+		field("tags", "Tags", "custom-background, custom-logo")
+		field("template", "Template", "twentytwentyfive")
+	}
+	data.WriteString("*/\n")
+	return generatedHeader{values, data.String()}
 }
 
 type fixture struct {
@@ -50,11 +88,8 @@ func cases(kind, label, mainFile, other string) []fixture {
 		missing    = "missing"
 		invalid    = "invalid"
 	)
-	first := header{"First " + kind, "1.0"}
-	second := header{"Second " + kind, "2.0"}
-	content := func(h header) string {
-		return "/*\n" + label + " Name: " + h.Name + "\nVersion: " + h.Version + "\nAuthor: WPry\n*/\n"
-	}
+	first := makeHeader(kind, label, "First", "1.0")
+	second := makeHeader(kind, label, "Second", "2.0")
 
 	var tests []fixture
 	add := func(f fixture) string {
@@ -65,28 +100,28 @@ func cases(kind, label, mainFile, other string) []fixture {
 		return filepath.Join(f.ID, f.Filename)
 	}
 
-	write(add(fixture{ID: "file", Filename: standalone, Expected: first, Path: standalone}), content(first))
+	write(add(fixture{ID: "file", Filename: standalone, Expected: first.values, Path: standalone}), first.data)
 	write(add(fixture{ID: "missing", Filename: standalone, Expected: missing}), "/* Version: 1 */")
-	dir := add(fixture{ID: "dir", Filename: "package", Expected: first, Path: mainFile})
+	dir := add(fixture{ID: "dir", Filename: "package", Expected: first.values, Path: mainFile})
 	check(os.Mkdir(dir, 0o700))
-	write(filepath.Join(dir, mainFile), content(first))
-	write(filepath.Join(dir, other), content(second))
+	write(filepath.Join(dir, mainFile), first.data)
+	write(filepath.Join(dir, other), second.data)
 	write(filepath.Join(dir, "index.php"), "")
 
 	packageZIP := func(id, prefix string, expected any, path string) {
 		file := add(fixture{ID: id, Filename: zipName, Expected: expected, Path: path})
-		archive(file, entry{prefix + mainFile, content(first)}, entry{prefix + "index.php", ""})
+		archive(file, entry{prefix + mainFile, first.data}, entry{prefix + "index.php", ""})
 	}
-	packageZIP("flat", "", first, mainFile)
-	packageZIP("wrapper", "pkg/", first, mainFile)
+	packageZIP("flat", "", first.values, mainFile)
+	packageZIP("wrapper", "pkg/", first.values, mainFile)
 	packageZIP("nested", "pkg/sub/", missing, "")
 
 	// PclZip keeps the last entry. WPry currently reads the first (#285).
-	duplicate := func(id string, a, b header) {
+	duplicate := func(id string, a, b generatedHeader) {
 		file := add(fixture{
-			ID: id, Filename: zipName, Expected: b, Path: mainFile, PclZip: true, Known: a,
+			ID: id, Filename: zipName, Expected: b.values, Path: mainFile, PclZip: true, Known: a.values,
 		})
-		archive(file, entry{mainFile, content(a)}, entry{mainFile, content(b)}, entry{"index.php", ""})
+		archive(file, entry{mainFile, a.data}, entry{mainFile, b.data}, entry{"index.php", ""})
 	}
 	duplicate("forward", first, second)
 	duplicate("reverse", second, first)
@@ -101,7 +136,11 @@ func cases(kind, label, mainFile, other string) []fixture {
 	}
 	if kind == "plugin" {
 		existingZIP("sample.zip", fixture{
-			ID: "sample", Expected: header{"Sample", "2.3"}, Path: "sample.php",
+			ID: "sample", Path: "sample.php",
+			Expected: header{
+				"name": "Sample", "version": "2.3",
+				"description": "Existing plugin", "author": "Tester",
+			},
 		})
 	}
 

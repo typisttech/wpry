@@ -58,7 +58,11 @@ for the WordPress calls behind each result.
    ```go
    if kind == "plugin" {
 		existingZIP("sample.zip", fixture{
-			ID: "sample", Expected: header{"Sample", "2.3"}, Path: "sample.php",
+			ID: "sample", Path: "sample.php",
+			Expected: header{
+				"name": "Sample", "version": "2.3",
+				"description": "Existing plugin", "author": "Tester",
+			},
 		})
    }
    ```
@@ -73,6 +77,8 @@ for the WordPress calls behind each result.
 
 3. Change the filename to `your.zip` and give the case a unique ID.
    Set the [expected result, reported path, and PclZip flag](reference.md#fixture-fields).
+   For a match, include every nonempty header field in `Expected`.
+   Use WPry's JSON keys and keep values such as `"network": "true"` as strings.
    For `sample/sample.php`, the package root is `sample`, so `Path` is
    `"sample.php"`.
 
@@ -108,8 +114,8 @@ cat "$case_dir/result.json"
 _artifacts/wpry -parallel 1 "$case_dir/input.zip"
 ```
 
-Compare the name and version with the WordPress result. Check WPry's
-`file` against the fixture's `Path`. WordPress's `result.json` omits the
+Compare the entire `plugin` or `theme` object with the WordPress result.
+Check WPry's `file` against the fixture's `Path`. WordPress's `result.json` omits the
 path. For a ZIP, inspect `extracted/` in the case folder to see which
 files WordPress wrote. See [ZIP selection](../docs/adr/0002-match-wordpress-zip-header-selection.md)
 for how the directory layout and duplicate entries affect discovery.

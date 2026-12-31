@@ -31,9 +31,7 @@ for (const { id, kind, filename, expected, path, pcl_zip, known } of tests) {
     const got = JSON.parse(proc.stdout);
     let result;
     if (proc.status === 0) {
-        // The WordPress checker returns only the name and version to the runner.
-        const { name, version = '' } = got[kind];
-        result = { name, version };
+        result = got[kind];
     } else if (proc.status === 1 && got.error.endsWith('no header found')) result = 'missing';
     else if (proc.status === 1 && got.error.startsWith('invalid zip:')) result = 'invalid';
     else throw new Error(`${id}: ${proc.stdout}`);
