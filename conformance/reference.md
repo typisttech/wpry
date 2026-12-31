@@ -29,8 +29,9 @@ the installation before WordPress copies any files and checks the selected
 directory. Each case starts a fresh PHP request, so a loaded PclZip class
 sets `pcl_zip` to `true` for that case alone.
 
-Go checks each WordPress result against the fixture, then uses that result
-as the expected value for WPry. It calls `ParsePlugin` or `ParseTheme` for
+Go checks each WordPress result against the fixture. WPry must match that
+result except for [known differences](#known-differences).
+The test calls `ParsePlugin` or `ParseTheme` for
 a file and `ParsePluginFS` or `ParseThemeFS` for a directory. ZIPs use the
 same [filesystem](../internal/zipfs/zipfs.go) as the CLI. The test uses
 `WithMaxWorkers(1)` for repeatable plugin selection. It does not exercise

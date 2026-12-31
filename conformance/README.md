@@ -29,9 +29,9 @@ Run these commands from `conformance/` on Linux with Go and mise installed.
    during the comparison. Playground has normal network access.
 
 3. Check the exit status and the case IDs. A passing run exits with zero.
-   Look for passing `plugin-sample` and `theme-truncated` subtests. The duplicate
-   cases print `known difference #285` when both results match their
-   [recorded expectations](reference.md#known-differences).
+   Look for passing `plugin-sample` and `theme-truncated` subtests. The four
+   duplicate cases log [`known difference #285`](reference.md#known-differences)
+   before comparing WPry's result. Check that each subtest passes.
 
 ## How the scripts work
 
@@ -118,5 +118,9 @@ for how the directory layout and duplicate entries affect discovery.
 
 ## Update the pinned versions
 
-Edit `PLAYGROUND` and `VERSIONS` in [`playground.mjs`](playground.mjs), then
-[prepare and compare](#run-the-comparison) with the new pins.
+In [`playground.mjs`](playground.mjs), `PLAYGROUND` selects the CLI version.
+`VERSIONS` lists the WordPress, PHP, and libzip versions in that order.
+The first entry selects WordPress. Playground supplies the PHP patch
+version and libzip. To change PHP series, also change `--php=8.5`.
+
+After editing the pins, [prepare and compare](#run-the-comparison).

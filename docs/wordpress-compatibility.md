@@ -70,7 +70,7 @@ themes when both are affected. Generate archives in tests unless the structure
 requires a binary fixture.
 
 Prepare the pinned WordPress environment before testing. Run comparisons
-offline in a separate CI job when relevant code, fixtures or the environment
+in a separate CI job when relevant code, fixtures or the environment
 change. Compare archive acceptance within the [scan limits](adr/0002-match-wordpress-zip-header-selection.md#scan-limits),
 the selected file and its contents. Check WPry's reported path separately.
 Run bounded differential fuzzing on a schedule so routine CI stays predictable.
