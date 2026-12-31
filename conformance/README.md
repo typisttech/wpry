@@ -6,10 +6,7 @@ fields and coverage, see the [suite reference](reference.md).
 
 ## Run the comparison
 
-Run the commands from `conformance/` on Linux. Install Go, mise, `unshare`,
-and `ip`. The offline command requires permission to create user and
-network namespaces. The [CI workflow](../.github/workflows/conformance.yml)
-uses a privileged network setup on GitHub runners.
+Run these commands from `conformance/` on Linux with Go and mise installed.
 
 1. Prepare the site with internet access. Mise supplies Node.js.
 
@@ -21,16 +18,15 @@ uses a privileged network setup on GitHub runners.
    This records the site in `_artifacts/prepared.json`. Repeat this step
    after changing the pinned versions.
 
-2. Run the comparison with only loopback networking.
+2. Run the comparison.
 
    ```sh
-   mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; go test -tags conformance -count=1 -v'
+   mise x node@26.15.1 -- go test -tags conformance -count=1 -v
    ```
 
-   `unshare` isolates the process from the host network. The `ip` command
-   enables localhost for Playground. Each run regenerates the fixtures,
-   so repeat this step after editing WPry or a case. `-count=1` disables
-   the Go test cache.
+   Each run regenerates the fixtures, so repeat this step after editing WPry
+   or a case. `-count=1` disables the Go test cache. npm uses its local cache
+   during the comparison. Playground has normal network access.
 
 3. Check the exit status and the case IDs. A passing run exits with zero.
    Look for passing `plugin-sample` and `theme-truncated` subtests. The duplicate
@@ -112,7 +108,7 @@ To rerun the sample plugin alone, use the following command. Playground
 still reads all fixtures in one batch. Go compares only the selected case.
 
 ```sh
-mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; go test -tags conformance -count=1 -v -run TestConformance/plugin-sample'
+mise x node@26.15.1 -- go test -tags conformance -count=1 -v -run TestConformance/plugin-sample
 ```
 
 A WordPress failure shows how the result differs from the fixture. A
