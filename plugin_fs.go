@@ -11,30 +11,32 @@ import (
 	"sync"
 )
 
-// ParseOption configures parse helpers.
+// ParseOption configures [ParsePluginFS].
 type ParseOption func(*parseOptions)
 
 type parseOptions struct {
 	maxWorkers int
 }
 
-// WithMaxWorkers sets the maximum number of worker goroutines will be used when
-// scanning and parsing files.
-//
-// If n <= 0, defaults to [runtime.GOMAXPROCS].
+// WithMaxWorkers limits the number of PHP files [ParsePluginFS] parses
+// concurrently. A nonpositive n uses [runtime.GOMAXPROCS]. Pass 1 to check
+// candidates in directory listing order.
 func WithMaxWorkers(n int) ParseOption {
 	return func(o *parseOptions) {
 		o.maxWorkers = n
 	}
 }
 
-// ParsePluginFS scans the provided filesystem for PHP files and attempts to
-// parse each file as a WordPress plugin main file. The first successfully
-// parsed [Plugin] and its path are returned. Parsing is performed concurrently
-// using worker goroutines. If no file parses successfully, cancellation or a
-// directory read error is returned when applicable. Otherwise, the first
-// candidate open or read error is returned with its path. If there are no
-// such errors and no header is found, the error matches [ErrNoHeader].
+// ParsePluginFS scans the root of fsys for PHP files. It accepts dotfiles
+// and matches the .php extension without regard to case. It returns the
+// first successful result and its filename. With multiple workers, the
+// result can depend on which file finishes first.
+//
+// If no file succeeds, cancellation and directory read errors take precedence.
+// Otherwise ParsePluginFS returns the first candidate open or read error.
+// Use [errors.As] to find the *[fs.PathError] in the error chain. If all
+// candidates lack a plugin name or there are no candidates, the error
+// matches [ErrNoHeader].
 func ParsePluginFS( //nolint:cyclop,gocognit,gocyclo
 	ctx context.Context,
 	fsys fs.FS,

@@ -1,95 +1,124 @@
-# conformance
+# Compare WPry with WordPress
 
-On Linux, run these commands from this directory with Go and mise.
-Preparation needs internet access. The comparison needs only loopback networking.
+Use this suite to check which plugin or theme header WordPress reads and
+what WPry reports for the same input. For fixture
+fields and coverage, see the [suite reference](reference.md).
 
-```sh
-mise x node@26.15.1 -- node prepare.mjs
-mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; node run.mjs'
-```
+## Run the comparison
 
-Repeat preparation after changing WPry. Each comparison regenerates the
-fixtures, so edits to `fixtures.go` need no preparation. The generated site,
-binary and cases live in `_artifacts/`.
+Run the commands from `conformance/` on Linux. Install Go, mise, `unshare`,
+and `ip`. The offline command requires permission to create user and
+network namespaces. The [CI workflow](../.github/workflows/conformance.yml)
+uses a privileged network setup on GitHub runners.
+
+1. Prepare the site with internet access. Mise supplies Node.js.
+
+   ```sh
+   mise x node@26.15.1 -- node prepare.mjs
+   ```
+
+   Wait for the command to finish. It builds `_artifacts/wpry` and records
+   the site in `_artifacts/prepared.json`. Repeat this step after changing
+   WPry or the pinned versions.
+
+2. Run the comparison with only loopback networking.
+
+   ```sh
+   mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; node run.mjs'
+   ```
+
+   `unshare` isolates the process from the host network. The `ip` command
+   enables localhost for Playground. Each run regenerates the fixtures,
+   so you can repeat this step alone after editing a case.
+
+3. Check the exit status and the case IDs. A passing run exits with zero.
+   Look for `plugin-sample ok` and `theme-truncated ok`. The duplicate
+   cases print `known difference #285` when both results match their
+   [recorded expectations](reference.md#known-differences).
 
 ## How the scripts work
 
-1. [`prepare.mjs`](prepare.mjs) builds WPry and installs a fresh WordPress
-   site in [Playground](https://developer.wordpress.org/playground/developers/local-development/).
-   It saves the site directory and Playground CLI version in `_artifacts/prepared.json`.
-2. [`run.mjs`](run.mjs) reads `prepared.json` and runs [`fixtures.go`](fixtures.go)
-   to generate the inputs. It creates a Playground Blueprint that runs
-   [`oracle.php`](oracle.php) once per input. It then runs WPry on the same
-   inputs, compares header names and versions, and checks WPry's reported
-   path separately.
-
-Both scripts import [`playground.mjs`](playground.mjs). This shared module
-defines the version pins and artifact paths. Its `playground()` function
-mounts the site at `/wordpress` and runs the Blueprint with PHP 8.5.
-You only need to run the two commands above.
-
-Each fixture runs in a fresh PHP request so loading PclZip signals fallback
-for that ZIP alone. WordPress selects the package root and checks the header.
-One WPry worker keeps plugin selection deterministic. Duplicate entries
-exercise both orders and pin [#285](https://github.com/typisttech/wpry/issues/285)
-until WPry selects the last entry.
-
-Weekly CI tests the latest stable WordPress and Playground releases on PHP
-8.5. A passing run proposes pins in the job summary. Copy them into
-`playground.mjs` for a pull request to verify them again before adoption.
-
-## Add a case
-
-For a generated input, call `add` inside `cases` in [`fixtures.go`](fixtures.go).
-It registers the expectations and returns the path where you write the
-input. The `invalid` case uses `write` to put plain text in a file named
-`input.zip`. The `forward` and `reverse` cases use `archive` to write ZIP
-entries in a specific order.
+See the [script reference](reference.md#scripts) for the role of each
+file and [what the comparison checks](reference.md#what-the-comparison-checks)
+for the WordPress calls behind each result.
 
 ## Test an existing ZIP
 
-The `plugin-sample` case reads [`testdata/sample.zip`](testdata/sample.zip).
-WordPress uses ZipArchive to extract `sample/sample.php`. Both tools must
-find the plugin named `Sample` at version `2.3`. WPry must report
-`sample.php` relative to the package root.
-
-The suite tests [`testdata/truncated.zip`](testdata/truncated.zip) as both
-`plugin-truncated` and `theme-truncated`. The archive contains a complete
-`main.php` entry but ends before the central directory. WordPress falls
-back to PclZip. Both WordPress and WPry reject the archive.
-
-1. From `conformance/`, copy your ZIP into `testdata/`. Keep the original
-   bytes. Repacking a damaged archive can remove the defect.
+1. Copy the original archive into `testdata/` with a lowercase `.zip`
+   extension. Repacking can remove the defect you want to reproduce.
 
    ```sh
    cp /path/to/your.zip testdata/your.zip
    ```
 
-2. In [`fixtures.go`](fixtures.go), find this call near the end of `cases`.
+2. In [`fixtures.go`](fixtures.go), copy the closest `existingZIP` call
+   inside `cases`. For a valid plugin, start with the
+   [sample ZIP](testdata/sample.zip).
+
+   ```go
+   if kind == "plugin" {
+		existingZIP("sample.zip", fixture{
+			ID: "sample", Expected: header{"Sample", "2.3"}, Path: "sample.php",
+		})
+   }
+   ```
+
+   Use `kind == "theme"` for a theme alone. For an archive that both
+   parsers should reject, start with the [truncated ZIP](testdata/truncated.zip).
+   Put the call outside the package type check.
 
    ```go
    existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, Fallback: true})
    ```
 
-   Copy the call and change the filename and ID. The filename is relative
-   to `testdata/`. The generator copies the archive into each case as
-   `input.zip`. Use a unique ID such as `your-zip`.
+3. Change the filename to `your.zip` and give the case a unique ID.
+   Set the [expected result, reported path, and fallback](reference.md#fixture-fields).
+   For `sample/sample.php`, the package root is `sample`, so `Path` is
+   `"sample.php"`.
 
-3. Set the expectations for your archive. The generator runs each case
-   for both package types. For a plugin alone, wrap the call in
-   `if kind == "plugin" { ... }`. Use `"theme"` for a theme alone.
+4. [Run the comparison](#run-the-comparison) and check each new case ID.
+   Commit the ZIP and `fixtures.go` together. Only commit files you can
+   redistribute.
 
-   - Set `Expected` to `invalid` for a rejected ZIP or `missing` for a
-     readable package without a header. Omit `Path` in both cases.
-   - For a valid package, use the header name and version, such as
-     `Expected: header{"Sample", "2.3"}`. Set `Path` to the file WPry
-     should report relative to the package root. For a ZIP containing
-     only `sample/sample.php`, use `Path: "sample.php"`.
-   - Keep `Fallback: true` only when WordPress should use PclZip.
+## Add a case
 
-4. Rerun the offline command above. Look for your ID with the `plugin-`
-   or `theme-` prefix. To check what WordPress returned, open `result.json`
-   in that case's folder under the newest `_artifacts/cases-*/` directory.
+Generate the input when the case does not depend on the exact bytes of
+an existing archive.
 
-Commit the ZIP and `fixtures.go` together for CI. Only commit archives
-you can redistribute.
+1. In [`fixtures.go`](fixtures.go), add a call to `add` inside `cases`.
+   Use a unique ID and set the [fixture fields](reference.md#fixture-fields).
+   The function returns the path for your input.
+2. Write the input at that path. Use `write` for a file, `archive` for
+   ordered ZIP entries, or `os.Mkdir` for a directory. The `invalid` case
+   writes plain text to `input.zip`. The `forward` and `reverse` cases
+   write duplicate entries in opposite orders.
+3. [Rerun the comparison](#run-the-comparison). Check both the `plugin-`
+   and `theme-` results unless you limited the case to one package type.
+
+## Investigate a failure
+
+Find the case ID in the assertion. Open its `result.json` under the newest
+`_artifacts/cases-*/` directory. Compare the WordPress result with the
+fixture before investigating WPry. For example, these commands inspect
+the sample plugin and rerun WPry on the same ZIP.
+
+```sh
+case_dir=$(ls -td _artifacts/cases-*/plugin-sample | head -n 1)
+cat "$case_dir/result.json"
+_artifacts/wpry -parallel 1 "$case_dir/input.zip"
+```
+
+Compare the name and version with the WordPress result. Check WPry's
+`file` against the fixture's `Path`. WordPress's `result.json` omits the
+path. For a ZIP, inspect `extracted/` in the case folder to see which
+files WordPress wrote. See [ZIP selection](../docs/adr/0002-match-wordpress-zip-header-selection.md)
+for how the directory layout and duplicate entries affect discovery.
+
+## Update the pinned versions
+
+1. Open the latest successful weekly [conformance run](https://github.com/typisttech/wpry/actions/workflows/conformance.yml).
+   Look for a verified upgrade candidate in the job summary.
+2. If the summary proposes new versions, copy `PLAYGROUND` and `VERSIONS`
+   into [`playground.mjs`](playground.mjs).
+3. [Prepare and compare](#run-the-comparison) with the new pins. Open a
+   pull request and check that the pinned CI run passes before adoption.

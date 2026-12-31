@@ -4,9 +4,9 @@ import (
 	"io"
 )
 
-// Theme represents parsed [WordPress theme headers].
+// Theme holds the string fields of a [WordPress theme header].
 //
-// [WordPress theme headers]: https://developer.wordpress.org/themes/classic-themes/basics/main-stylesheet-style-css/
+// [WordPress theme header]: https://developer.wordpress.org/themes/classic-themes/basics/main-stylesheet-style-css/
 type Theme struct {
 	Name        string `json:"name,omitempty"`
 	URI         string `json:"uri,omitempty"`
@@ -25,14 +25,10 @@ type Theme struct {
 	Template    string `json:"template,omitempty"`
 }
 
-// ParseTheme reads from r and attempts to extract WordPress theme headers. If a
-// theme name is found it returns a populated [Theme] struct. If no theme name
-// is found, it returns [ErrNoHeader].
-//
-// The function mirrors WordPress [wp_get_theme] function:
-//   - CR is normalized to LF
-//   - best-effort encoding conversion is applied
-//   - only the first 8 KiB is read
+// ParseTheme reads a theme header from the first 8 KiB of r.
+// It returns [ErrNoHeader] if the Theme Name field is empty or absent.
+// It reads only the supplied stylesheet. See WordPress [wp_get_theme] for
+// theme lookup by directory.
 //
 // [wp_get_theme]: https://developer.wordpress.org/reference/functions/wp_get_theme/
 func ParseTheme(r io.Reader) (Theme, error) {
