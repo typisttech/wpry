@@ -39,10 +39,10 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           tool_versions: node 26.15.1
-      - run: python3 run.py prepare
+      - run: node run.mjs prepare
       - name: Compare offline
         run: |
-          sudo --preserve-env=GITHUB_EVENT_NAME,GITHUB_STEP_SUMMARY unshare --net sh -ec '
+          sudo --preserve-env=GITHUB_EVENT_NAME,GITHUB_STEP_SUMMARY,MISE_TRUSTED_CONFIG_PATHS unshare --net sh -ec '
             ip link set lo up
-            exec runuser -u "$SUDO_USER" -- env PATH="$1" python3 run.py
+            exec runuser -u "$SUDO_USER" -- env PATH="$1" node run.mjs
           ' sh "$PATH"
