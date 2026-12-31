@@ -99,6 +99,12 @@ func cases(kind, label, mainFile, other string) []fixture {
 		f.Filename = zipName
 		check(os.WriteFile(add(f), data, 0o600))
 	}
+	if kind == "plugin" {
+		existingZIP("sample.zip", fixture{
+			ID: "sample", Expected: header{"Sample", "2.3"}, Path: "sample.php",
+		})
+	}
+
 	// The local file header and main.php are intact, but the central directory is missing.
 	existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, Fallback: true})
 	return tests

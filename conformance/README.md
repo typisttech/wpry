@@ -48,6 +48,11 @@ entries in a specific order.
 
 ## Test an existing ZIP
 
+The `plugin-sample` case reads [`testdata/sample.zip`](testdata/sample.zip).
+WordPress uses ZipArchive to extract `sample/sample.php`. Both tools must
+find the plugin named `Sample` at version `2.3`. WPry must report
+`sample.php` relative to the package root.
+
 The suite tests [`testdata/truncated.zip`](testdata/truncated.zip) as both
 `plugin-truncated` and `theme-truncated`. The archive contains a complete
 `main.php` entry but ends before the central directory. WordPress falls
