@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { PLAYGROUND, VERSIONS, playground, prepared, proposal, work } from './playground.mjs';
 
 mkdirSync(work, { recursive: true });
-execFileSync('go', ['build', '-o', `${work}/wpry`, '../cmd/wpry'], { stdio: 'inherit' });
 const site = mkdtempSync(`${work}/wordpress-`);
 const version = proposal
     ? execFileSync('npm', ['view', '@wp-playground/cli', 'version'], { encoding: 'utf8' }).trim()

@@ -1,4 +1,4 @@
-package main
+package zipfs
 
 import (
 	"archive/zip"
@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestOpenZipFS(t *testing.T) {
+func TestOpen(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -60,9 +60,9 @@ func TestOpenZipFS(t *testing.T) {
 
 			path := createZip(t, tt.files)
 
-			fsys, cleanup, err := openZipFS(path)
+			fsys, cleanup, err := Open(path)
 			if err != nil {
-				t.Fatalf("openZipFS() unexpected error: %v", err)
+				t.Fatalf("Open() unexpected error: %v", err)
 			}
 			t.Cleanup(func() { _ = cleanup() })
 
@@ -87,6 +87,7 @@ func createZip(t *testing.T, files map[string]string) string {
 		t.Fatalf("os.OpenRoot(%q) unexpected error: %v", tmp, err)
 	}
 
+	t.Cleanup(func() { _ = root.Close() })
 	f, err := root.Create("test.zip")
 	if err != nil {
 		t.Fatalf("os.Create(%q) unexpected error: %v", "test.zip", err)

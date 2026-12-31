@@ -14,25 +14,26 @@ uses a privileged network setup on GitHub runners.
 1. Prepare the site with internet access. Mise supplies Node.js.
 
    ```sh
+   go mod download
    mise x node@26.15.1 -- node prepare.mjs
    ```
 
-   Wait for the command to finish. It builds `_artifacts/wpry` and records
-   the site in `_artifacts/prepared.json`. Repeat this step after changing
-   WPry or the pinned versions.
+   This records the site in `_artifacts/prepared.json`. Repeat this step
+   after changing the pinned versions.
 
 2. Run the comparison with only loopback networking.
 
    ```sh
-   mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; node run.mjs'
+   mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; go test -tags conformance -count=1 -v'
    ```
 
    `unshare` isolates the process from the host network. The `ip` command
    enables localhost for Playground. Each run regenerates the fixtures,
-   so you can repeat this step alone after editing a case.
+   so repeat this step after editing WPry or a case. `-count=1` disables
+   the Go test cache.
 
 3. Check the exit status and the case IDs. A passing run exits with zero.
-   Look for `plugin-sample ok` and `theme-truncated ok`. The duplicate
+   Look for passing `plugin-sample` and `theme-truncated` subtests. The duplicate
    cases print `known difference #285` when both results match their
    [recorded expectations](reference.md#known-differences).
 
@@ -51,7 +52,7 @@ for the WordPress calls behind each result.
    cp /path/to/your.zip testdata/your.zip
    ```
 
-2. In [`fixtures.go`](fixtures.go), copy the closest `existingZIP` call
+2. In [`fixtures_test.go`](fixtures_test.go), copy the closest `existingZIP` call
    inside `cases`. For a valid plugin, start with the
    [sample ZIP](testdata/sample.zip).
 
@@ -72,7 +73,7 @@ for the WordPress calls behind each result.
    Put the call outside the package type check.
 
    ```go
-   existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, PclZip: true})
+   existingZIP("truncated.zip", fixture{ID: "truncated", Error: invalid, PclZip: true})
    ```
 
 3. Change the filename to `your.zip` and give the case a unique ID.
@@ -83,7 +84,7 @@ for the WordPress calls behind each result.
    `"sample.php"`.
 
 4. [Run the comparison](#run-the-comparison) and check each new case ID.
-   Commit the ZIP and `fixtures.go` together. Only commit files you can
+   Commit the ZIP and `fixtures_test.go` together. Only commit files you can
    redistribute.
 
 ## Add a case
@@ -91,10 +92,10 @@ for the WordPress calls behind each result.
 Generate the input when the case does not depend on the exact bytes of
 an existing archive.
 
-1. In [`fixtures.go`](fixtures.go), add a call to `add` inside `cases`.
+1. In [`fixtures_test.go`](fixtures_test.go), add a call to `add` inside `cases`.
    Use a unique ID and set the [fixture fields](reference.md#fixture-fields).
    The function returns the path for your input.
-2. Write the input at that path. Use `write` for a file, `archive` for
+2. Write the input at that path. Use `write` for a file, `archive(t, ...)` for
    ordered ZIP entries, or `os.Mkdir` for a directory. The `invalid` case
    writes plain text to `input.zip`. The `forward` and `reverse` cases
    write duplicate entries in opposite orders.
@@ -103,21 +104,20 @@ an existing archive.
 
 ## Investigate a failure
 
-Find the case ID in the assertion. Open its `result.json` under the newest
-`_artifacts/cases-*/` directory. Compare the WordPress result with the
-fixture before investigating WPry. For example, these commands inspect
-the sample plugin and rerun WPry on the same ZIP.
+Find the case ID in the failing Go subtest. The test logs its
+`_artifacts/cases-*/` directory. Open the case’s `result.json` to see what
+WordPress read. For a ZIP, inspect `extracted/` to see what it wrote.
+
+To rerun the sample plugin alone, use the following command. Playground
+still reads all fixtures in one batch. Go compares only the selected case.
 
 ```sh
-case_dir=$(ls -td _artifacts/cases-*/plugin-sample | head -n 1)
-cat "$case_dir/result.json"
-_artifacts/wpry -parallel 1 "$case_dir/input.zip"
+mise x node@26.15.1 -- unshare -Urn sh -ec 'ip link set lo up; go test -tags conformance -count=1 -v -run TestConformance/plugin-sample'
 ```
 
-Compare the entire `plugin` or `theme` object with the WordPress result.
-Check WPry's `file` against the fixture's `Path`. WordPress's `result.json` omits the
-path. For a ZIP, inspect `extracted/` in the case folder to see which
-files WordPress wrote. See [ZIP selection](../docs/adr/0002-match-wordpress-zip-header-selection.md)
+A WordPress failure shows how the result differs from the fixture. A
+header failure shows the expected fields and what WPry returned. Go checks
+the path separately. See [ZIP selection](../docs/adr/0002-match-wordpress-zip-header-selection.md)
 for how the directory layout and duplicate entries affect discovery.
 
 ## Update the pinned versions

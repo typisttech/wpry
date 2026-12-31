@@ -100,5 +100,6 @@ $result = headers($kind, $input);
 file_put_contents("/cases/$case/result.json", json_encode([
     'versions' => [get_bloginfo('version'), PHP_VERSION, ZipArchive::LIBZIP_VERSION],
     'pcl_zip' => class_exists('PclZip', false),
-    'result' => $result,
+    'result' => is_array($result) ? $result : null,
+    'error' => is_string($result) ? $result : '',
 ], JSON_THROW_ON_ERROR));

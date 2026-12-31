@@ -39,10 +39,14 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           tool_versions: node 26.15.1
+      - run: go mod download
       - run: node prepare.mjs
       - name: Compare offline
         run: |
-          sudo --preserve-env=GITHUB_EVENT_NAME,GITHUB_STEP_SUMMARY,MISE_TRUSTED_CONFIG_PATHS unshare --net sh -ec '
+          sudo --preserve-env=GITHUB_EVENT_NAME,MISE_TRUSTED_CONFIG_PATHS unshare --net sh -ec '
             ip link set lo up
-            exec runuser -u "$SUDO_USER" -- env PATH="$1" node run.mjs
+            exec runuser -u "$SUDO_USER" -- env PATH="$1" go test -tags conformance -count=1 -v
           ' sh "$PATH"
+      - name: Publish verified versions
+        if: github.event_name == 'schedule' && hashFiles('conformance/_artifacts/proposal.md') != ''
+        run: cat _artifacts/proposal.md >> "$GITHUB_STEP_SUMMARY"

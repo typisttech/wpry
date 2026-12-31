@@ -1,8 +1,9 @@
 # WPry
 
 The root Go package parses headers, converts text to UTF-8, and scans
-`fs.FS` inputs. The CLI in `cmd/wpry` also opens ZIPs. It runs plugin and
-theme parsing concurrently. Preserve either outcome when both succeed.
+`fs.FS` inputs. The CLI and conformance tests open ZIPs with `internal/zipfs`.
+The CLI runs plugin and theme parsing concurrently. Preserve either outcome
+when both succeed.
 
 ## Before changing behavior
 
@@ -32,4 +33,4 @@ iterating. Only refresh golden files for deliberate CLI output changes.
 Run `WPRY_UPDATE_SCRIPTS=1 go test ./cmd/wpry` and inspect the script diff.
 
 Run `go test ./...` before finishing and `golangci-lint run` for nontrivial
-changes. Go tests omit the [offline comparison](conformance/README.md#run-the-comparison).
+changes. Default Go tests omit the [offline comparison](conformance/README.md#run-the-comparison).

@@ -1,22 +1,17 @@
-//go:build ignore
+//go:build conformance
 
-// Run with go run fixtures.go in an empty directory.
-package main
+package conformance
 
 import (
 	"archive/zip"
 	"bytes"
-	"embed"
-	"encoding/json"
 	"io"
-	"log"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 )
-
-//go:embed testdata/*.zip
-var archives embed.FS
 
 type header map[string]string
 
@@ -64,10 +59,11 @@ type fixture struct {
 	ID       string `json:"id"`
 	Kind     string `json:"kind"`
 	Filename string `json:"filename"`
-	Expected any    `json:"expected"`
-	Path     string `json:"path,omitempty"`
-	PclZip   bool   `json:"pcl_zip"`
-	Known    header `json:"known,omitzero"`
+	Expected header `json:"-"`
+	Error    string `json:"-"`
+	Path     string `json:"-"`
+	PclZip   bool   `json:"-"`
+	Known    header `json:"-"`
 }
 
 type entry struct {
@@ -75,13 +71,12 @@ type entry struct {
 	data string
 }
 
-func main() {
-	tests := cases("plugin", "Plugin", "main.php", "z.php")
-	tests = append(tests, cases("theme", "Theme", "style.css", "other.css")...)
-	check(json.NewEncoder(os.Stdout).Encode(tests))
-}
-
-func cases(kind, label, mainFile, other string) []fixture {
+func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
+	t.Helper()
+	write := func(path, data string) {
+		t.Helper()
+		check(t, os.WriteFile(path, []byte(data), 0o600))
+	}
 	const (
 		standalone = "custom.txt"
 		zipName    = "input.zip"
@@ -95,44 +90,44 @@ func cases(kind, label, mainFile, other string) []fixture {
 	add := func(f fixture) string {
 		f.ID = kind + "-" + f.ID
 		f.Kind = kind
-		check(os.Mkdir(f.ID, 0o700))
+		check(t, os.Mkdir(filepath.Join(root, f.ID), 0o700))
 		tests = append(tests, f)
-		return filepath.Join(f.ID, f.Filename)
+		return filepath.Join(root, f.ID, f.Filename)
 	}
 
 	write(add(fixture{ID: "file", Filename: standalone, Expected: first.values, Path: standalone}), first.data)
-	write(add(fixture{ID: "missing", Filename: standalone, Expected: missing}), "/* Version: 1 */")
+	write(add(fixture{ID: "missing", Filename: standalone, Error: missing}), "/* Version: 1 */")
 	dir := add(fixture{ID: "dir", Filename: "package", Expected: first.values, Path: mainFile})
-	check(os.Mkdir(dir, 0o700))
+	check(t, os.Mkdir(dir, 0o700))
 	write(filepath.Join(dir, mainFile), first.data)
 	write(filepath.Join(dir, other), second.data)
 	write(filepath.Join(dir, "index.php"), "")
 
-	packageZIP := func(id, prefix string, expected any, path string) {
-		file := add(fixture{ID: id, Filename: zipName, Expected: expected, Path: path})
-		archive(file, entry{prefix + mainFile, first.data}, entry{prefix + "index.php", ""})
+	packageZIP := func(id, prefix string, expected header, path, failure string) {
+		file := add(fixture{ID: id, Filename: zipName, Expected: expected, Path: path, Error: failure})
+		archive(t, file, entry{prefix + mainFile, first.data}, entry{prefix + "index.php", ""})
 	}
-	packageZIP("flat", "", first.values, mainFile)
-	packageZIP("wrapper", "pkg/", first.values, mainFile)
-	packageZIP("nested", "pkg/sub/", missing, "")
+	packageZIP("flat", "", first.values, mainFile, "")
+	packageZIP("wrapper", "pkg/", first.values, mainFile, "")
+	packageZIP("nested", "pkg/sub/", nil, "", missing)
 
 	// PclZip keeps the last entry. WPry currently reads the first (#285).
 	duplicate := func(id string, a, b generatedHeader) {
 		file := add(fixture{
 			ID: id, Filename: zipName, Expected: b.values, Path: mainFile, PclZip: true, Known: a.values,
 		})
-		archive(file, entry{mainFile, a.data}, entry{mainFile, b.data}, entry{"index.php", ""})
+		archive(t, file, entry{mainFile, a.data}, entry{mainFile, b.data}, entry{"index.php", ""})
 	}
 	duplicate("forward", first, second)
 	duplicate("reverse", second, first)
 
-	write(add(fixture{ID: "invalid", Filename: zipName, Expected: invalid, PclZip: true}), "broken")
+	write(add(fixture{ID: "invalid", Filename: zipName, Error: invalid, PclZip: true}), "broken")
 
 	existingZIP := func(filename string, f fixture) {
-		data, err := archives.ReadFile("testdata/" + filename)
-		check(err)
+		data, err := fs.ReadFile(os.DirFS("testdata"), filename)
+		check(t, err)
 		f.Filename = zipName
-		check(os.WriteFile(add(f), data, 0o600))
+		check(t, os.WriteFile(add(f), data, 0o600))
 	}
 	if kind == "plugin" {
 		existingZIP("sample.zip", fixture{
@@ -145,29 +140,20 @@ func cases(kind, label, mainFile, other string) []fixture {
 	}
 
 	// The local file header and main.php are intact, but the central directory is missing.
-	existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, PclZip: true})
+	existingZIP("truncated.zip", fixture{ID: "truncated", Error: invalid, PclZip: true})
 	return tests
 }
 
-func archive(path string, entries ...entry) {
+func archive(t *testing.T, path string, entries ...entry) {
+	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	for _, e := range entries {
 		w, err := z.Create(e.name)
-		check(err)
+		check(t, err)
 		_, err = io.WriteString(w, e.data)
-		check(err)
+		check(t, err)
 	}
-	check(z.Close())
-	check(os.WriteFile(path, buf.Bytes(), 0o600))
-}
-
-func write(path, data string) {
-	check(os.WriteFile(path, []byte(data), 0o600))
-}
-
-func check(err error) {
-	if err != nil {
-		log.Fatal(err)
-	}
+	check(t, z.Close())
+	check(t, os.WriteFile(path, buf.Bytes(), 0o600))
 }
