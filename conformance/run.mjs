@@ -30,8 +30,11 @@ for (const { id, kind, filename, expected, path, fallback, known } of tests) {
     if (proc.error) throw proc.error;
     const got = JSON.parse(proc.stdout);
     let result;
-    if (proc.status === 0) result = got[kind];
-    else if (proc.status === 1 && got.error.endsWith('no header found')) result = 'missing';
+    if (proc.status === 0) {
+        // The WordPress checker returns only the name and version to the runner.
+        const { name, version = '' } = got[kind];
+        result = { name, version };
+    } else if (proc.status === 1 && got.error.endsWith('no header found')) result = 'missing';
     else if (proc.status === 1 && got.error.startsWith('invalid zip:')) result = 'invalid';
     else throw new Error(`${id}: ${proc.stdout}`);
     assert.deepEqual(result, known ?? wp.result, id);

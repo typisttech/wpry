@@ -6,12 +6,16 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"embed"
 	"encoding/json"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
 )
+
+//go:embed testdata/*.zip
+var archives embed.FS
 
 type header struct {
 	Name    string `json:"name"`
@@ -44,11 +48,12 @@ func cases(kind, label, mainFile, other string) []fixture {
 		standalone = "custom.txt"
 		zipName    = "input.zip"
 		missing    = "missing"
+		invalid    = "invalid"
 	)
 	first := header{"First " + kind, "1.0"}
 	second := header{"Second " + kind, "2.0"}
 	content := func(h header) string {
-		return "/*\n" + label + " Name: " + h.Name + "\nVersion: " + h.Version + "\n*/\n"
+		return "/*\n" + label + " Name: " + h.Name + "\nVersion: " + h.Version + "\nAuthor: WPry\n*/\n"
 	}
 
 	var tests []fixture
@@ -86,7 +91,16 @@ func cases(kind, label, mainFile, other string) []fixture {
 	duplicate("forward", first, second)
 	duplicate("reverse", second, first)
 
-	write(add(fixture{ID: "invalid", Filename: zipName, Expected: "invalid", Fallback: true}), "broken")
+	write(add(fixture{ID: "invalid", Filename: zipName, Expected: invalid, Fallback: true}), "broken")
+
+	existingZIP := func(filename string, f fixture) {
+		data, err := archives.ReadFile("testdata/" + filename)
+		check(err)
+		f.Filename = zipName
+		check(os.WriteFile(add(f), data, 0o600))
+	}
+	// The local file header and main.php are intact, but the central directory is missing.
+	existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, Fallback: true})
 	return tests
 }
 

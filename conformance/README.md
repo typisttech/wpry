@@ -40,34 +40,51 @@ Weekly CI tests the latest stable WordPress and Playground releases on PHP
 
 ## Add a case
 
-In [fixtures.go](fixtures.go), add the case inside `cases`. The generator
-calls this function once for plugins and once for themes. Give the case
-a unique ID. `add` registers the expectations and returns the path where
-you write the input.
+For a generated input, call `add` inside `cases` in [`fixtures.go`](fixtures.go).
+It registers the expectations and returns the path where you write the
+input. The `invalid` case uses `write` to put plain text in a file named
+`input.zip`. The `forward` and `reverse` cases use `archive` to write ZIP
+entries in a specific order.
 
-For example, put these lines after the existing `invalid` case to test
-a ZIP truncated after the four-byte signature of its first file header.
+## Test an existing ZIP
 
-```go
-file := add(fixture{
-	ID:       "truncated",
-	Filename: zipName,
-	Expected: "invalid",
-	Fallback: true,
-})
-write(file, "PK\x03\x04")
-```
+The suite tests [`testdata/truncated.zip`](testdata/truncated.zip) as both
+`plugin-truncated` and `theme-truncated`. The archive contains a complete
+`main.php` entry but ends before the central directory. WordPress falls
+back to PclZip. Both WordPress and WPry reject the archive.
 
-- `zipName` is `input.zip`. The extension triggers archive handling.
-- `Expected` is `"invalid"` when WordPress rejects the archive. Use
-  `missing` for a readable package without a header, or `first` or
-  `second` for the expected header contents.
-- Omit `Path` when WPry should report no file. For a successful ZIP,
-  set `Path: mainFile` if WPry should report `main.php` or `style.css`.
-- Set `Fallback: true` when WordPress should fall back to PclZip.
-  Omit it when ZipArchive handles the input.
+1. From `conformance/`, copy your ZIP into `testdata/`. Keep the original
+   bytes. Repacking a damaged archive can remove the defect.
 
-Run the offline command above again. Look for `plugin-truncated ok`
-and `theme-truncated ok`. To inspect WordPress's result, open
-`result.json` in the corresponding case folder under the newest
-`_artifacts/cases-*/` directory.
+   ```sh
+   cp /path/to/your.zip testdata/your.zip
+   ```
+
+2. In [`fixtures.go`](fixtures.go), find this call near the end of `cases`.
+
+   ```go
+   existingZIP("truncated.zip", fixture{ID: "truncated", Expected: invalid, Fallback: true})
+   ```
+
+   Copy the call and change the filename and ID. The filename is relative
+   to `testdata/`. The generator copies the archive into each case as
+   `input.zip`. Use a unique ID such as `your-zip`.
+
+3. Set the expectations for your archive. The generator runs each case
+   for both package types. For a plugin alone, wrap the call in
+   `if kind == "plugin" { ... }`. Use `"theme"` for a theme alone.
+
+   - Set `Expected` to `invalid` for a rejected ZIP or `missing` for a
+     readable package without a header. Omit `Path` in both cases.
+   - For a valid package, use the header name and version, such as
+     `Expected: header{"Sample", "2.3"}`. Set `Path` to the file WPry
+     should report relative to the package root. For a ZIP containing
+     only `sample/sample.php`, use `Path: "sample.php"`.
+   - Keep `Fallback: true` only when WordPress should use PclZip.
+
+4. Rerun the offline command above. Look for your ID with the `plugin-`
+   or `theme-` prefix. To check what WordPress returned, open `result.json`
+   in that case's folder under the newest `_artifacts/cases-*/` directory.
+
+Commit the ZIP and `fixtures.go` together for CI. Only commit archives
+you can redistribute.
