@@ -92,32 +92,50 @@ func read(r io.Reader) (string, error) {
 }
 
 const (
-	patternHead = `(?mi)^(?:[ \t]*<\?(?:php)?)?[ \t\/*#@]*`
+	patternHead = `(?m)^(?:[ \t]*<\?(?:[Pp][Hh][Pp])?)?[ \t\/*#@]*`
 	patternTail = `:(.*)$`
 )
 
 var regexps = map[string]*regexp.Regexp{ //nolint:gochecknoglobals
-	"plugin_name":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Plugin Name") + patternTail),
-	"plugin_uri":        regexp.MustCompile(patternHead + regexp.QuoteMeta("Plugin URI") + patternTail),
-	"description":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Description") + patternTail),
-	"version":           regexp.MustCompile(patternHead + regexp.QuoteMeta("Version") + patternTail),
-	"requires_at_least": regexp.MustCompile(patternHead + regexp.QuoteMeta("Requires at least") + patternTail),
-	"requires_php":      regexp.MustCompile(patternHead + regexp.QuoteMeta("Requires PHP") + patternTail),
-	"author":            regexp.MustCompile(patternHead + regexp.QuoteMeta("Author") + patternTail),
-	"author_uri":        regexp.MustCompile(patternHead + regexp.QuoteMeta("Author URI") + patternTail),
-	"license":           regexp.MustCompile(patternHead + regexp.QuoteMeta("License") + patternTail),
-	"license_uri":       regexp.MustCompile(patternHead + regexp.QuoteMeta("License URI") + patternTail),
-	"update_uri":        regexp.MustCompile(patternHead + regexp.QuoteMeta("Update URI") + patternTail),
-	"text_domain":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Text Domain") + patternTail),
-	"domain_path":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Domain Path") + patternTail),
-	"requires_plugins":  regexp.MustCompile(patternHead + regexp.QuoteMeta("Requires Plugins") + patternTail),
-	"network":           regexp.MustCompile(patternHead + regexp.QuoteMeta("Network") + patternTail),
+	"plugin_name":       compileHeaderPattern("Plugin Name"),
+	"plugin_uri":        compileHeaderPattern("Plugin URI"),
+	"description":       compileHeaderPattern("Description"),
+	"version":           compileHeaderPattern("Version"),
+	"requires_at_least": compileHeaderPattern("Requires at least"),
+	"requires_php":      compileHeaderPattern("Requires PHP"),
+	"author":            compileHeaderPattern("Author"),
+	"author_uri":        compileHeaderPattern("Author URI"),
+	"license":           compileHeaderPattern("License"),
+	"license_uri":       compileHeaderPattern("License URI"),
+	"update_uri":        compileHeaderPattern("Update URI"),
+	"text_domain":       compileHeaderPattern("Text Domain"),
+	"domain_path":       compileHeaderPattern("Domain Path"),
+	"requires_plugins":  compileHeaderPattern("Requires Plugins"),
+	"network":           compileHeaderPattern("Network"),
 	// Theme specific
-	"theme_name":   regexp.MustCompile(patternHead + regexp.QuoteMeta("Theme Name") + patternTail),
-	"theme_uri":    regexp.MustCompile(patternHead + regexp.QuoteMeta("Theme URI") + patternTail),
-	"tags":         regexp.MustCompile(patternHead + regexp.QuoteMeta("Tags") + patternTail),
-	"tested_up_to": regexp.MustCompile(patternHead + regexp.QuoteMeta("Tested up to") + patternTail),
-	"template":     regexp.MustCompile(patternHead + regexp.QuoteMeta("Template") + patternTail),
+	"theme_name":   compileHeaderPattern("Theme Name"),
+	"theme_uri":    compileHeaderPattern("Theme URI"),
+	"tags":         compileHeaderPattern("Tags"),
+	"tested_up_to": compileHeaderPattern("Tested up to"),
+	"template":     compileHeaderPattern("Template"),
+}
+
+// compileHeaderPattern folds ASCII letters in labels the same way as WordPress.
+func compileHeaderPattern(label string) *regexp.Regexp {
+	var pattern strings.Builder
+	pattern.WriteString(patternHead)
+	for _, letter := range strings.ToLower(label) {
+		if letter >= 'a' && letter <= 'z' {
+			pattern.WriteRune('[')
+			pattern.WriteRune(letter - ('a' - 'A'))
+			pattern.WriteRune(letter)
+			pattern.WriteRune(']')
+		} else {
+			pattern.WriteString(regexp.QuoteMeta(string(letter)))
+		}
+	}
+	pattern.WriteString(patternTail)
+	return regexp.MustCompile(pattern.String())
 }
 
 // extractHeader searches s for a header using a regular expression and returns

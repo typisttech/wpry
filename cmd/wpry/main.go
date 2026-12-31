@@ -49,7 +49,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 		switch {
 		case fi.IsDir():
-			res = runDir(ctx, os.DirFS(path), cfg)
+			res = runLocalDir(ctx, path, cfg)
 		case strings.EqualFold(filepath.Ext(path), ".zip"):
 			fsys, cleanup, err := zipfs.Open(path)
 			if err != nil {

@@ -5,11 +5,29 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
+
+func TestParseTheme_ASCIIHeaderLabels(t *testing.T) {
+	t.Parallel()
+
+	input := "tHeMe nAmE: Café ſ K\n" +
+		"Licenſe: Example\n" +
+		"Deſcription: wrong\n" +
+		"dEsCrIpTiOn: \u65e5\u672c\u8a9e\n"
+	want := Theme{Name: "Café ſ K", Description: "\u65e5\u672c\u8a9e"}
+	got, err := ParseTheme(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("ParseTheme mismatch (-want +got):\n%s", diff)
+	}
+}
 
 func TestParseTheme(t *testing.T) {
 	t.Parallel()

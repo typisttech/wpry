@@ -2,7 +2,6 @@ package zipfs
 
 import (
 	"archive/zip"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -40,15 +39,13 @@ func readZipFS(file *os.File) (fs.FS, error) {
 		return nil, fmt.Errorf("reading zip: %w", err)
 	}
 	src := &localReader{ReaderAt: file}
-	zr, err := zip.NewReader(src, info.Size())
-	// No entries reach the host filesystem. Apply WordPress validation even
-	// when Go flags a leading slash or a backslash as insecure.
-	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
-		return nil, fmt.Errorf("%w", err)
-	}
-	zr.File, err = extractedZipEntries(src, zr, info.Size())
+	zr, names, err := packageReader(src, info.Size())
 	if err != nil {
-		return nil, fmt.Errorf("reading zip: %w", err)
+		return nil, err
+	}
+	zr.File, err = indexEntries(zr.File, names)
+	if err != nil {
+		return nil, err
 	}
 	if len(zr.File) == 0 {
 		return nil, zip.ErrFormat
@@ -109,19 +106,7 @@ func pclZipName(raw string) string {
 	return name
 }
 
-func extractedZipEntries(src *localReader, zr *zip.Reader, size int64) ([]*zip.File, error) {
-	files := zr.File
-	// If decoded names fail ZipArchive's consistency check,
-	// unzip_file() retries the entire archive with PclZip.
-	// https://github.com/WordPress/wordpress-develop/blob/680ea1425b8004e8df3e10adf0fa62f8a12489b8/src/wp-admin/includes/file.php#L1770-L1781
-	names, err := zipArchiveNames(src, files)
-	if err != nil {
-		return nil, err
-	}
-	fallback := names == nil
-	if err := checkDirectory(src, size, zr.Comment, fallback); err != nil {
-		return nil, err
-	}
+func indexEntries(files []*zip.File, names []string) ([]*zip.File, error) {
 	entries := make([]*zip.File, 0, len(files))
 	for i, f := range files {
 		isDir := resolveEntry(f, names, i)
@@ -141,7 +126,7 @@ func extractedZipEntries(src *localReader, zr *zip.Reader, size int64) ([]*zip.F
 			// PclZip reduced a file write to a directory. Only reject it
 			// after WordPress has validated the reduced name.
 			return nil, zip.ErrFormat
-		} else if dir := prepareZipFile(f, fallback); dir != "" {
+		} else if dir := prepareZipFile(f, names == nil); dir != "" {
 			entries = append(entries, &zip.File{FileHeader: zip.FileHeader{Name: dir}})
 		}
 		entries = append(entries, f)

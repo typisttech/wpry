@@ -13,52 +13,59 @@ import (
 
 // zipArchiveNames returns nil when filename consistency checks fail.
 // WordPress then retries with PclZip using the original archive names.
-func zipArchiveNames(src *localReader, files []*zip.File) ([]string, error) {
+func zipArchiveNames(src *localReader, files []*zip.File) []string {
 	names := make([]string, len(files))
 	seen := make(map[string]bool, len(files))
 	for i, f := range files {
 		raw, flags, extra, ok := src.localHeader(f)
 		if !ok {
-			// Both extractors need a readable local header, even after a duplicate.
-			return nil, zip.ErrFormat
-		}
-		if names == nil {
-			continue
+			return nil
 		}
 		name, valid := effectiveName(f.Name, f.Comment, f.Flags, f.Extra)
 		local, localValid := effectiveName(raw, "", flags, extra)
 		// libzip compares the stored bytes after Unicode Path overrides.
 		// It decodes CP437 when indexing names for duplicate detection.
-		decoded := decodeZipName(name)
-		if !valid || !localValid || name != local || !src.consistent(f, extra) || seen[decoded] {
-			names = nil
-			continue
+		decoded := decodeZipName(name.raw, name.utf8)
+		decoded, _, _ = strings.Cut(decoded, "\x00")
+		if !valid || !localValid || name.raw != local.raw || !src.consistent(f, extra) || seen[decoded] {
+			return nil
 		}
 		seen[decoded] = true
 		names[i] = decoded
 	}
-	return names, nil
+	return names
 }
 
-func effectiveName(raw, comment string, flags uint16, extra []byte) (string, bool) {
-	const utf8Flag = 0x800
+const utf8Flag = 0x800
+
+type headerName struct {
+	raw  string
+	utf8 bool
+}
+
+func effectiveName(raw, comment string, flags uint16, extra []byte) (headerName, bool) {
 	raw = strings.ReplaceAll(raw, "\x00", " ")
 	if flags&utf8Flag != 0 && (!libzipUTF8(raw) || !libzipUTF8(comment)) {
-		return "", false
+		return headerName{}, false
 	}
 	field, ok := extraField(extra, 0x7075)
-	return zipHeaderName(raw, field), ok
+	override, valid := unicodePath(raw, field)
+	if !valid {
+		return headerName{raw: raw, utf8: flags&utf8Flag != 0}, ok
+	}
+	// A conflicting ASCII Unicode Path field fails CHECKCONS on libzip
+	// 1.11.3. A non-ASCII override can still identify the same entry.
+	return headerName{raw: override, utf8: true}, ok && (override == raw || !asciiOnly(override))
 }
 
-// libzip 1.9.2 checks these local fields before WordPress can extract.
-// https://github.com/nih-at/libzip/blob/v1.9.2/lib/zip_open.c#L482-L499
+// libzip 1.11.3 checks these local fields before WordPress can extract.
+// https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_open.c#L599-L628
 func (r *localReader) consistent(f *zip.File, extra []byte) bool {
 	h := r.header[:]
 	le := binary.LittleEndian
-	// ModTime normalizes DOS overflow like libzip's mktime. Modified
-	// can instead contain the extended timestamp from an extra field.
-	local := zip.FileHeader{ModifiedTime: le.Uint16(h[10:]), ModifiedDate: le.Uint16(h[12:])} //nolint:staticcheck
-	if le.Uint16(h[4:]) > f.ReaderVersion || le.Uint16(h[8:]) != f.Method || !local.ModTime().Equal(f.ModTime()) {
+	// Compare the stored DOS fields before time normalization.
+	if le.Uint16(h[4:]) > f.ReaderVersion || le.Uint16(h[8:]) != f.Method ||
+		le.Uint16(h[10:]) != f.ModifiedTime || le.Uint16(h[12:]) != f.ModifiedDate {
 		return false
 	}
 	return consistentSizes(f, h, extra)
@@ -69,43 +76,60 @@ func consistentSizes(f *zip.File, h, extra []byte) bool {
 	// Writers can defer the CRC and sizes to a data descriptor.
 	const descriptor = 8
 	crc := le.Uint32(h[14:])
-	size, compressed := localSizes(h, extra)
-	if le.Uint16(h[6:])&descriptor != 0 && crc == 0 && size == 0 && compressed == 0 {
-		return true
+	size, compressed, ok := localSizes(h, extra)
+	if !ok {
+		return false
 	}
-	return crc == f.CRC32 && size == f.UncompressedSize64 && compressed == f.CompressedSize64
+	deferred := le.Uint16(h[6:])&descriptor != 0
+	matches := func(local, central uint64) bool { return local == central || deferred && local == 0 }
+	return matches(uint64(crc), uint64(f.CRC32)) && matches(size, f.UncompressedSize64) &&
+		matches(compressed, f.CompressedSize64)
 }
 
-// A ZIP64 local header reserves both sizes, even when the central
-// directory uses 32-bit sizes for the same entry.
-func localSizes(h, extra []byte) (uint64, uint64) {
+// libzip consumes the first ZIP64 slot even if only the compressed
+// size uses a sentinel. It reads the second slot only for that sentinel.
+func localSizes(h, extra []byte) (uint64, uint64, bool) {
 	le := binary.LittleEndian
 	size, compressed := uint64(le.Uint32(h[22:])), uint64(le.Uint32(h[18:]))
 	const sentinel = 1<<32 - 1
 	if size != sentinel && compressed != sentinel {
-		return size, compressed
+		return size, compressed, true
 	}
-	if field, _ := extraField(extra, 1); len(field) >= 16 {
-		if size == sentinel {
-			size = le.Uint64(field)
-		}
-		if compressed == sentinel {
-			compressed = le.Uint64(field[8:])
-		}
+	field, _ := extraField(extra, 1)
+	used := 8
+	if compressed == sentinel {
+		used = 16
 	}
-	return size, compressed
+	if len(field) < used {
+		return 0, 0, false
+	}
+	if size == sentinel {
+		size = le.Uint64(field)
+	}
+	if compressed == sentinel {
+		compressed = le.Uint64(field[8:])
+	}
+	return size, compressed, len(field) == used || matchingZip64Fields(field, size, compressed)
 }
 
-func zipHeaderName(raw string, field []byte) string {
+// libzip also accepts a full record if both sizes agree and the local
+// header's offset and optional disk number are zero.
+func matchingZip64Fields(field []byte, size, compressed uint64) bool {
+	le := binary.LittleEndian
+	return (len(field) == 24 || len(field) == 28) && le.Uint64(field) == size &&
+		le.Uint64(field[8:]) == compressed && len(bytes.Trim(field[16:], "\x00")) == 0
+}
+
+func unicodePath(raw string, field []byte) (string, bool) {
 	// Info-ZIP Unicode Path (APPNOTE 4.6.9) is authoritative only when
 	// its checksum matches the original filename.
 	if len(field) <= 5 || field[0] != 1 || binary.LittleEndian.Uint32(field[1:]) != crc32.ChecksumIEEE([]byte(raw)) {
-		return raw
+		return "", false
 	}
 	if !libzipUTF8(string(field[5:])) {
-		return raw
+		return "", false
 	}
-	return string(field[5:])
+	return string(field[5:]), true
 }
 
 // Check every field, including those after the first matching ID.
@@ -126,8 +150,21 @@ func extraField(extra []byte, want uint16) ([]byte, bool) {
 	return field, len(bytes.Trim(extra, "\x00")) == 0
 }
 
-func decodeZipName(raw string) string {
-	if libzipUTF8(raw) {
+func asciiOnly(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 128 {
+			return false
+		}
+	}
+	return true
+}
+
+func legacyControl(r rune) bool {
+	return r < 32 && r != '\t' && r != '\r' && r != '\n'
+}
+
+func decodeZipName(raw string, explicit bool) string {
+	if explicit || libzipUTF8(raw) && (!asciiOnly(raw) || strings.IndexFunc(raw, legacyControl) < 0) {
 		return raw
 	}
 	// libzip also uses the original IBM display glyphs for control bytes.
@@ -147,9 +184,9 @@ func decodeZipName(raw string) string {
 	return name.String()
 }
 
-// libzip 1.9.2 checks lead and continuation bytes, even for overlong
+// libzip 1.11.3 checks lead and continuation bytes, even for overlong
 // sequences that Go rejects. Use this only to select the ZIP encoding.
-// https://github.com/nih-at/libzip/blob/v1.9.2/lib/zip_utf-8.c#L112-L147
+// https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_utf-8.c#L100-L198
 func libzipUTF8(s string) bool {
 	remaining := 0
 	for i := range len(s) {
@@ -162,7 +199,7 @@ func libzipUTF8(s string) bool {
 			continue
 		}
 		switch {
-		case b >= 32 && b < 128, b == '\t', b == '\n', b == '\r':
+		case b < 128:
 		case b&0xe0 == 0xc0:
 			remaining = 1
 		case b&0xf0 == 0xe0:
@@ -214,37 +251,4 @@ func (r *localReader) localHeader(f *zip.File) (string, uint16, []byte, bool) {
 		return "", 0, nil, false
 	}
 	return string(fields[:size]), le.Uint16(r.header[6:]), fields[size:], true
-}
-
-// Go compensates for prepended bytes when it locates the central directory.
-// WordPress needs the recorded offset to work. Only ZipArchive can follow
-// a ZIP64 locator when the ordinary offset is a sentinel.
-func checkDirectory(src io.ReaderAt, size int64, comment string, fallback bool) error {
-	const endSize = 22
-	var end [endSize]byte
-	pos := size - endSize - int64(len(comment))
-	if _, err := src.ReadAt(end[:], pos); err != nil {
-		return zip.ErrFormat
-	}
-	if string(end[:4]) != "PK\x05\x06" {
-		// Some archives have trailing data. Locate the same record as Go.
-		tail := make([]byte, min(size, 65535+endSize))
-		if _, err := src.ReadAt(tail, size-int64(len(tail))); err != nil {
-			return zip.ErrFormat
-		}
-		i := bytes.LastIndex(tail[:len(tail)-endSize+4], []byte("PK\x05\x06"))
-		if i < 0 {
-			return zip.ErrFormat
-		}
-		copy(end[:], tail[i:])
-	}
-	offset := binary.LittleEndian.Uint32(end[16:])
-	if offset == 1<<32-1 && !fallback {
-		return nil
-	}
-	var signature [4]byte
-	if _, err := src.ReadAt(signature[:], int64(offset)); err != nil || string(signature[:]) != "PK\x01\x02" {
-		return zip.ErrFormat
-	}
-	return nil
 }

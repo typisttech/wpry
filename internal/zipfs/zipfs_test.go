@@ -350,7 +350,7 @@ func TestOpen_FileModeAndDuplicates(t *testing.T) {
 			}},
 			{"ascii-override", []zipTestEntry{
 				{name: "example/", extra: []byte("up\x0b\x00\x01\x9a\xb0\x0d\x19other/")},
-				{name: "other/" + target, content: "Example"},
+				{name: name, content: "Example"},
 			}},
 			{"invalid-path-checksum", []zipTestEntry{
 				{name: "example/", extra: []byte("up\x0b\x00\x01\x00\x00\x00\x00café/")},

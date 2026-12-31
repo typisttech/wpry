@@ -1,7 +1,7 @@
 # Conformance suite reference
 
 The suite compares WPry with WordPress running in
-[Playground](https://developer.wordpress.org/playground/developers/local-development/).
+[Playground](https://developer.wordpress.org/playground/developers/local-development/) or native PHP.
 The [compatibility target](../docs/wordpress-compatibility.md) covers more
 behavior than these cases exercise. See the [guide](README.md) to run
 the suite or add an input.
@@ -14,9 +14,10 @@ the suite or add an input.
 | [`run.mjs`](run.mjs) | Reads case IDs, kinds, and filenames from Go on standard input. Runs one PHP request per case and checks runtime versions. |
 | [`playground.mjs`](playground.mjs) | Defines the WordPress and PHP versions and artifact paths. Both scripts use its `playground()` function to mount the site at `/wordpress` and run the Blueprint. |
 | [`fixtures_test.go`](fixtures_test.go) | Generates files, directories, and ZIPs. Copies registered archives from `testdata/` byte for byte. |
+| [`native.php`](native.php) | Checks native runtime versions and runs the WordPress comparison on a Linux site. |
 | [`oracle.php`](oracle.php) | Reads the input with WordPress and saves the result, runtime versions, and `pcl_zip` flag in the case's `result.json`. |
 | [`compare_test.go`](compare_test.go) | Runs the fixtures against WPry with ordinary Go tests. |
-| [`conformance_test.go`](conformance_test.go) | Runs Playground once and compares WordPress and WPry with the same fixtures. |
+| [`conformance_test.go`](conformance_test.go) | Runs Playground once or native PHP per case and compares WordPress and WPry with the same fixtures. |
 
 ## What the comparison checks
 
@@ -30,7 +31,8 @@ the installation before WordPress copies any files and checks the selected
 directory. Each case starts a fresh PHP request, so a loaded PclZip class
 sets `pcl_zip` to `true` for that case alone.
 
-Go checks each WordPress result against the fixture. WPry must match that result.
+Go checks WordPress against the fixture for the installed libzip version.
+WPry must match the libzip 1.11.3 result.
 The test calls `ParsePlugin` or `ParseTheme` for
 a file and `ParsePluginFS` or `ParseThemeFS` for a directory. ZIPs use the
 same [filesystem](../internal/zipfs/zipfs.go) as the CLI. The test uses
@@ -64,6 +66,7 @@ For optional fields, the suite omits empty strings and preserves `"0"`.
 | `Error` | Use `missing` for no header or `invalid` for a malformed ZIP. Go checks `wpry.ErrNoHeader` or `zip.ErrFormat` with `errors.Is`. |
 | `Path` | Filename WPry reports for a file or directory, or the path relative to the [package root](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
 | `PclZip` | True when WordPress should load PclZip. The JSON key is `pcl_zip` and defaults to false. |
+| `Libzip` | Expected WordPress outcomes keyed by exact libzip version when they differ from 1.11.3. WPry always uses the main expectation. |
 
 ## ZIP comparisons
 
@@ -79,11 +82,25 @@ path before JSON encoding replaces invalid UTF-8.
 
 ## Version checks
 
-Each case checks the exact WordPress version and PHP major and minor
-versions against [`playground.mjs`](playground.mjs). PHP patch releases
-can vary. The ZIP comparisons used WordPress 7.2, PHP 8.5.14, and libzip 1.9.2.
-Each `result.json` records the PHP patch release and libzip version.
-The suite does not require those exact versions.
+The comparisons use WordPress 7.2 and PHP 8.5. Each `result.json` records
+the PHP patch release and libzip version. We tested PHP 8.5.14 with
+libzip 1.11.3 and 1.12.1 on Linux and 1.9.2 in Playground.
+
+With libzip 1.11.3, `normalized-time` triggers PclZip and selects Second
+(2.0). The `matching-time` control retains First (1.0). The `ascii-override`
+case retries with the original name and finds no header. Playground reads
+First in both disputed cases.
+
+With libzip 1.11.3, `nul-override` and `flagged-control` yield no header
+without a retry. Playground reads First for `nul-override` and retries
+`flagged-control`. It also retries `matching-unicode-control` and reads
+Second where 1.11.3 reads First. The suite fails if Playground changes
+libzip while these expectations are in use.
+
+Libzip 1.12.1 agrees on the timestamp and ASCII override cases. It retries
+`nul-override` and `overlong` and reads Second. It retries `nul`, `nul-cp437` and
+`zip64-count` and reports an invalid archive. It reads First without a retry
+for `partial-zip64`. These outcomes apply only to that exact version.
 
 [Mise](../mise.toml) selects Node.js LTS. `npm ci` installs the Playground
 CLI from [`package-lock.json`](package-lock.json) into `node_modules/`.

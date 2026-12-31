@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -55,14 +56,21 @@ func makeHeader(kind, label, order, version string) generatedHeader {
 	return generatedHeader{values, data.String()}
 }
 
+type outcome struct {
+	Result header `json:"result"`
+	Error  string `json:"error"`
+	PclZip bool   `json:"pcl_zip"`
+}
+
 type fixture struct {
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	Filename string `json:"filename"`
-	Expected header `json:"-"`
-	Error    string `json:"-"`
-	Path     string `json:"-"`
-	PclZip   bool   `json:"-"`
+	ID       string             `json:"id"`
+	Kind     string             `json:"kind"`
+	Filename string             `json:"filename"`
+	Expected header             `json:"-"`
+	Error    string             `json:"-"`
+	Path     string             `json:"-"`
+	PclZip   bool               `json:"-"`
+	Libzip   map[string]outcome `json:"-"`
 }
 
 type entry struct {
@@ -91,6 +99,7 @@ func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
 
 	var tests []fixture
 	add := func(f fixture) string {
+		f.Libzip = libzipOutcomes(f.ID, first.values, second.values)
 		f.ID = kind + "-" + f.ID
 		f.Kind = kind
 		check(t, os.Mkdir(filepath.Join(root, f.ID), 0o700))
@@ -102,6 +111,17 @@ func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
 	write(add(fixture{ID: "missing", Filename: standalone, Error: missing}), "/* Version: 1 */")
 
 	write(add(fixture{ID: "bare-zero", Filename: standalone, Error: missing}), "<? "+label+" Name: 0")
+	write(
+		add(
+			fixture{
+				ID:       "ascii-labels",
+				Filename: standalone,
+				Expected: header{"name": "Café ſ", "version": "3"},
+				Path:     standalone,
+			},
+		),
+		label+" Name: Café ſ\nVerſion: 2\nvErSiOn: 3\nLicenſe: Example\nNetworK: true",
+	)
 	if kind == "plugin" {
 		for _, tc := range []struct {
 			id, data string
@@ -159,6 +179,11 @@ func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
 		check(t, os.WriteFile(add(f), data, 0o600))
 	}
 	if kind == "plugin" {
+		countOnlyZIP64(
+			t,
+			add(fixture{ID: "zip64-count", Filename: zipName, Expected: first.values, Path: mainFile}),
+			first.data,
+		)
 		existingZIP("sample.zip", fixture{
 			ID: "sample", Path: "sample.php",
 			Expected: header{
@@ -190,6 +215,32 @@ func archive(t *testing.T, path string, entries ...entry) {
 	}
 	check(t, z.Close())
 	check(t, os.WriteFile(path, buf.Bytes(), 0o600))
+}
+
+// WPry always follows the 1.11.3 expectation. Only the WordPress
+// comparison varies with the installed libzip version.
+func libzipOutcomes(id string, first, second header) map[string]outcome {
+	switch id {
+	case "normalized-time", "ascii-override":
+		return map[string]outcome{"1.9.2": {Result: first}}
+	case "matching-unicode-control":
+		return map[string]outcome{"1.9.2": {Result: second, PclZip: true}}
+	case "flagged-control":
+		return map[string]outcome{"1.9.2": {Error: "missing", PclZip: true}}
+	case "nul-override":
+		return map[string]outcome{
+			"1.9.2":  {Result: first},
+			"1.12.1": {Result: second, PclZip: true},
+		}
+	case "overlong":
+		return map[string]outcome{"1.12.1": {Result: second, PclZip: true}}
+	case "partial-zip64":
+		return map[string]outcome{"1.12.1": {Result: first}}
+	case "nul", "nul-cp437", "zip64-count":
+		return map[string]outcome{"1.12.1": {Error: "invalid", PclZip: true}}
+	default:
+		return nil
+	}
 }
 
 func zipCases(t *testing.T, add func(fixture) string, main string, first, second generatedHeader) {
@@ -224,11 +275,31 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		t.Helper()
 		rewrite(path, func(data []byte) []byte { edit(data); return data })
 	}
-	patch(run("normalized-time", false, first.values, "", asset, file, index, alias), func(data []byte) {
+	patch(run("disk-count", true, second.values, "", asset, file, index, alias), func(data []byte) {
+		binary.LittleEndian.PutUint16(data[len(data)-14:], 1)
+	})
+	patch(run("matching-time", false, first.values, "", asset, file, index, alias), func(data []byte) {
+		data[10] = 32
+		data[bytes.Index(data, []byte("PK\x01\x02"))+12] = 32
+	})
+	patch(run("normalized-time", true, second.values, "", asset, file, index, alias), func(data []byte) {
 		// DOS stores seconds in two-second units. Both values mean one minute.
 		data[10] = 30
 		data[bytes.Index(data, []byte("PK\x01\x02"))+12] = 32
 	})
+	rewrite(
+		run("trailing-data", true, second.values, "", asset, file, index, alias),
+		func(data []byte) []byte { return append(data, 'x') },
+	)
+	marker := entry{name: asset.name, comment: strings.Repeat("!", 22)}
+	rewrite(
+		run("first-directory", true, first.values, "", file, index, alias, index, alias, marker),
+		embeddedDirectory(0),
+	)
+	rewrite(
+		run("second-directory", true, second.values, "", file, index, alias, index, file, marker),
+		embeddedDirectory(2),
+	)
 	prefix := func(data []byte) []byte { return append([]byte("prefix"), data...) }
 	rewrite(run("prefix", true, nil, invalid, file, index, asset, alias), prefix)
 	rewrite(run("duplicate-prefix", true, nil, invalid, file, index, asset, asset, alias), prefix)
@@ -270,6 +341,18 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		binary.LittleEndian.PutUint64(data[18:], ^uint64(0))
 		binary.LittleEndian.PutUint16(data[38:], 1)
 	})
+	patch(run("partial-zip64", true, second.values, "", padded, file, index, alias), func(data []byte) {
+		binary.LittleEndian.PutUint32(data[22:], ^uint32(0))
+		binary.LittleEndian.PutUint16(data[38:], 1)
+	})
+	// PclZip reads the 32-bit local offset even when ZIP64 supplies a
+	// replacement. Duplicate assets force it to read this entry.
+	offsetField := entry{name: asset.name, extra: append([]byte("XX\x08\x00"), make([]byte, 8)...)}
+	patch(run("pcl-zip64-offset", true, nil, invalid, offsetField, file, index, asset), func(data []byte) {
+		central := data[binary.LittleEndian.Uint32(data[len(data)-6:]):]
+		binary.LittleEndian.PutUint32(central[42:], ^uint32(0))
+		binary.LittleEndian.PutUint16(central[46+len(asset.name):], 1)
+	})
 	legacy := entry{name: "example/caf\x82", extra: []byte("XX\x01\x00x")}
 	patch(run("local-cp437", true, second.values, "", legacy, file, index, alias), func(data []byte) {
 		// Spend one byte of local padding on the UTF-8 spelling.
@@ -279,9 +362,9 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	})
 	run(
 		"ascii-override",
-		false,
-		first.values,
-		"",
+		true,
+		nil,
+		missing,
 		entry{name: "example/", extra: []byte("up\x0b\x00\x01\x9a\xb0\x0d\x19other/")},
 		entry{name: "other/" + main, data: first.data},
 		entry{name: "other/index.php"},
@@ -289,12 +372,19 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	run(
 		"nul-override",
 		false,
-		first.values,
-		"",
+		nil,
+		missing,
 		entry{name: "example/", extra: []byte("up\x0c\x00\x01\x9a\xb0\x0d\x19caf\x00é/")},
 		file,
 		index,
 		alias,
+	)
+	run(
+		"matching-unicode-control",
+		false, first.values, "",
+		file, index,
+		entry{name: "example/\x01", legacy: true, extra: []byte("up\x0e\x00\x01\xf1\xa8\xc6\xb5example/\x01")},
+		entry{name: "example/☺"}, alias,
 	)
 	run(
 		"cp437-glyphs",
@@ -338,7 +428,7 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	run("unicode", false, first.values, "", unicodeDir, cafe, cafeIndex)
 	run(
 		"flagged-control",
-		true,
+		false,
 		nil,
 		missing,
 		entry{name: "caf\x01/"},
@@ -409,6 +499,8 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		entry{name: "caf\x82/asset"},
 	)
 	if main == "main.php" {
+		archive(t, add(fixture{ID: "nul-cp437", Filename: "input.zip", Expected: first.values, Path: " é.php"}),
+			entry{name: "example/\x00\x82.php", data: first.data, legacy: true}, index)
 		archive(
 			t,
 			add(
@@ -513,4 +605,47 @@ func zip64Directory(data []byte) []byte {
 		end[i] = 0xff
 	}
 	return slices.Concat(data[:pos], records, end)
+}
+
+// With trailing data PclZip finds the end record in the asset's
+// comment first. It names two entries starting at the given index.
+func embeddedDirectory(start int) func([]byte) []byte {
+	return func(data []byte) []byte {
+		end := data[len(data)-22:]
+		embedded := data[len(data)-44 : len(data)-22]
+		copy(embedded, end)
+		le := binary.LittleEndian
+		offset := le.Uint32(end[16:])
+		for range start {
+			offset += 46 + uint32(le.Uint16(data[offset+28:]))
+		}
+		le.PutUint32(embedded[16:], offset)
+		le.PutUint16(embedded[8:], 2)
+		le.PutUint16(embedded[10:], 2)
+		return append(data, 'x')
+	}
+}
+
+// Keep the candidate beyond the largest ordinary ZIP count. WordPress
+// skips the metadata directories without creating thousands of files.
+func countOnlyZIP64(t *testing.T, filename, headerData string) {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for i := range 65535 {
+		_, err := z.Create("__MACOSX/" + strconv.Itoa(i) + "/")
+		check(t, err)
+	}
+	w, err := z.Create("example/main.php")
+	check(t, err)
+	_, err = io.WriteString(w, headerData)
+	check(t, err)
+	check(t, z.Close())
+	// Only the count overflows. Restore the ordinary size and offset.
+	data := buf.Bytes()
+	end := data[len(data)-22:]
+	wide := data[len(data)-98:]
+	copy(end[12:], wide[40:44])
+	copy(end[16:], wide[48:52])
+	check(t, os.WriteFile(filename, data, 0o600))
 }

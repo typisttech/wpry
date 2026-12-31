@@ -34,6 +34,28 @@ Run these commands from `conformance/` on Linux with Go and mise installed.
    Check that the `forward` and `reverse` cases pass for both plugins and
    themes. These cases check which duplicate entry supplies the header.
 
+## Run with native PHP
+
+Use native Linux PHP to verify ZIP behavior when Playground's libzip 1.9.2
+differs from the [target](../docs/wordpress-compatibility.md#reference-environment).
+Use PHP 8.5 with ZipArchive linked to libzip 1.11.3 or newer, mbstring and
+PDO SQLite. After preparing the site above, copy it to an isolated directory
+and enable the SQLite drop-in bundled with Playground.
+
+```sh
+site=$(mktemp -d "$PWD/_artifacts/native-XXXXXXXX")
+cp -a "$(mise x -- node -p "require('./_artifacts/prepared.json').site")/." "$site/"
+plugins="$site/wp-content/plugins"
+unzip -q node_modules/@wp-playground/cli/sqlite-database-integration.zip -d "$plugins"
+mv "$plugins/plugin-sqlite-database-integration" "$plugins/sqlite-database-integration"
+cp "$plugins/sqlite-database-integration/db.copy" "$site/wp-content/db.php"
+WPRY_NATIVE_WP="$site" go test -tags conformance -count=1 -v
+```
+
+Each case runs in a fresh PHP process. The test logs the case directory
+under `$TMPDIR` (normally `/tmp`). Use a filesystem that accepts non-UTF-8
+filenames so WordPress can extract the legacy names.
+
 ## How the scripts work
 
 See the [script reference](reference.md#scripts) for the role of each

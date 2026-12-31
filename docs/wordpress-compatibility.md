@@ -9,8 +9,12 @@ the integrity of the whole archive, PHP requirements or theme dependencies.
 Use the latest stable WordPress core release with its default configuration
 on Linux and the latest stable PHP version that release officially supports.
 Enable ZipArchive. Use an empty, writable extraction directory with enough
-disk space. Exclude third-party hooks and filters. A single reference
-environment keeps results consistent across hosts.
+disk space. Exclude third-party hooks and filters. Use libzip 1.11.3 or newer
+for ZIP consistency checks. If newer releases disagree, follow 1.11.3,
+the [WordPress image version identified in #286](https://github.com/typisttech/wpry/issues/286).
+The [comparison results](../conformance/reference.md#version-checks) list
+the differences observed with 1.12.1. When Playground's older libzip disagrees,
+use the [native Linux comparison](../conformance/README.md#run-with-native-php).
 
 Pin the WordPress version and PHP major and minor versions for each comparison.
 Verify proposed upgrades with the [conformance suite](../conformance/README.md#update-the-pinned-versions) before adopting them.
@@ -35,6 +39,10 @@ For a directory, scan the directory the caller selected. Search only that level.
 
 ## Header values
 
+WordPress ignores ASCII letter case in labels. For example, `Verſion`
+does not match `Version`, so a later `VERSION` line supplies the value.
+Unicode in values stays intact.
+
 WPry accepts both `<?` and `<?php` before a header. WordPress tests the
 captured text before it removes comment terminators and trims whitespace.
 As a result, `Version:0` gives an empty field and `Version: 0` gives `"0"`.
@@ -43,11 +51,17 @@ nonbreaking spaces and trims NUL bytes at the ends of the value.
 
 ## Safety and errors
 
+On Linux the CLI opens directory entries by their original filename bytes.
+It uses `os.Root` because `os.DirFS` rejects names that contain invalid UTF-8.
+Only JSON rendering replaces those bytes with U+FFFD.
+
 During automatic discovery, the CLI may follow a symbolic link only to a
 regular file within the selected directory. An external link could expose
 unrelated data. Opening a named pipe can block indefinitely. Callers who
 supply an `fs.FS` must enforce containment because a virtual filesystem can
-hide the destination of a link. Callers can select an outside file explicitly.
+hide the destination of a link. The CLI accepts relative links and direct
+absolute links under the resolved directory. It skips absolute links through
+aliases or chains that the rooted handle cannot resolve. Callers can select an outside file explicitly.
 
 Prefer safe processing when WordPress behavior would expose files or exhaust
 resources. For each intentional exception, obtain maintainer approval and
@@ -69,7 +83,7 @@ reported paths and header selection even when signatures stay the same.
 ## Verification
 
 The [conformance suite](../conformance/README.md) compares WPry with
-WordPress Playground. Its [reference](../conformance/reference.md) describes
+WordPress in Playground and native PHP. Its [reference](../conformance/reference.md) describes
 the checks.
 
 Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy

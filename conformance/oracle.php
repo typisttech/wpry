@@ -1,5 +1,7 @@
 <?php
-require '/wordpress/wp-load.php';
+$site ??= '/wordpress';
+$caseDir ??= "/cases/$case";
+require $site . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 
@@ -110,9 +112,9 @@ function headers($kind, $input) {
     return empty($data['name']) ? 'missing' : array_filter($data, fn($value) => $value !== '');
 }
 
-$input = "/cases/$case/$filename";
+$input = "$caseDir/$filename";
 $result = headers($kind, $input);
-file_put_contents("/cases/$case/result.json", json_encode([
+file_put_contents("$caseDir/result.json", json_encode([
     'libzip' => ZipArchive::LIBZIP_VERSION,
     'php' => PHP_VERSION,
     'versions' => [get_bloginfo('version'), PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION],

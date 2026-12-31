@@ -78,19 +78,37 @@ data for a header signature. The [comparison fixtures](../../conformance/referen
 check both outcomes when the local header differs.
 
 WPry compares local and central name bytes after applying valid Unicode
-Path fields. It checks the version, method, DOS timestamp, CRC, and sizes
-against the [libzip consistency rules](https://github.com/nih-at/libzip/blob/v1.9.2/lib/zip_open.c#L482-L499).
+Path fields independently in each header. A field can change `cafe/` to
+`café/` when the checksum matches. A conflicting all-ASCII replacement
+triggers PclZip, which uses the original name.
+
+WPry checks the version, method, DOS timestamp, CRC, and sizes
+against the [libzip consistency rules](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_open.c#L599-L628).
 A malformed extra field or a comment that violates the UTF-8 flag can
-also trigger a retry. WPry follows libzip 1.9.2's byte checks here because
+also trigger a retry. WPry follows libzip 1.11.3's byte checks here because
 Go rejects some overlong sequences that libzip accepts. A broken local
 signature prevents both extractors from reading the entry.
 
-WPry compares normalized DOS times because different bit patterns can
-represent the same instant. It also checks the recorded directory offset.
-Go can compensate for a prefix that shifts the directory. PclZip needs
-the original 32-bit offset to work, even for a ZIP64 archive.
+WPry compares the raw DOS date and time fields. Two encodings of the same
+instant can trigger PclZip and change which header wins. Playground uses
+libzip 1.9.2, which normalizes the times. We follow the newer behavior
+verified with [native PHP](../../conformance/README.md#run-with-native-php).
 
-WPry then checks for duplicate decoded names before filtering entries. A duplicate
+WPry also checks the recorded directory and local header offsets.
+Go can compensate for a prefix that shifts the directory. PclZip needs
+the original 32-bit offsets to work, even for a ZIP64 archive. When only
+the entry count requires ZIP64, WPry checks the ZIP64 end record so it
+can still find a header after entry 65,535. Trailing
+data after the ZIP comment or an inconsistent ZIP64 size field can
+trigger a retry.
+
+[PclZip checks the final 22 bytes first](https://github.com/WordPress/wordpress-develop/blob/680ea1425b8004e8df3e10adf0fa62f8a12489b8/src/wp-admin/includes/class-pclzip.php#L4550-L4660).
+If the end record is elsewhere, PclZip searches forward. Go searches
+backward. An earlier record in a ZIP comment can select fewer entries.
+WPry presents Go with a virtual end record after the entries PclZip
+selects. The archive on disk stays unchanged.
+
+WPry checks for duplicate decoded names before filtering entries. A duplicate
 asset can cause a retry even if the header files have distinct names.
 PclZip reduces paths before WordPress skips metadata. It preserves the
 original filename bytes, so WPry also uses those bytes to open the package

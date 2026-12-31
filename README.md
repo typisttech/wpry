@@ -176,6 +176,16 @@ wpry /path/to/woocommerce.zip
 wpry /path/to/twentytwentynine.zip
 ```
 
+ZIP paths are relative to the [package root](docs/adr/0002-match-wordpress-zip-header-selection.md).
+For example, WPry reports `main.php` when the ZIP contains only `example/main.php`.
+On Linux, WPry can open legacy filenames in both ZIPs and directories.
+JSON replaces invalid UTF-8 bytes with `�`, so the displayed path can differ
+from the filename on disk.
+
+Directory scans skip named pipes and links outside the selected directory.
+WPry follows links to regular files inside it when it can resolve them safely.
+You can also pass a file path directly.
+
 Error result:
 
 ```json
