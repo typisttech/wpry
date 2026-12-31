@@ -80,6 +80,7 @@ type entry struct {
 	extra   []byte
 	legacy  bool
 	comment string
+	store   bool
 }
 
 func cases(t *testing.T, root, kind, label, mainFile, other string) []fixture {
@@ -201,6 +202,9 @@ func archive(t *testing.T, path string, entries ...entry) {
 	z := zip.NewWriter(&buf)
 	for _, e := range entries {
 		h := &zip.FileHeader{Name: e.name, Method: zip.Deflate, Extra: e.extra, NonUTF8: e.legacy, Comment: e.comment}
+		if e.store {
+			h.Method = zip.Store
+		}
 		if e.mode != 0 {
 			h.SetMode(e.mode)
 		}
@@ -217,7 +221,7 @@ func archive(t *testing.T, path string, entries ...entry) {
 // comparison varies with the installed libzip version.
 func libzipOutcomes(id string, first, second header) map[string]outcome {
 	switch id {
-	case "normalized-time", "ascii-override", "zip64-disk-count", "zip64-size":
+	case "descriptor-size", "comment-override", "normalized-time", "ascii-override", "zip64-disk-count", "zip64-size":
 		return map[string]outcome{"1.9.2": {Result: first}}
 	case "matching-unicode-control":
 		return map[string]outcome{"1.9.2": {Result: second, PclZip: true}}
@@ -279,6 +283,24 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		t.Helper()
 		rewrite(path, func(data []byte) []byte { edit(data); return data })
 	}
+	// Only the asset metadata changes. A retry lets the alias overwrite the header.
+	control := entry{name: asset.name, data: "x", comment: "hi"}
+	addZIP("asset-control", wantFirst, control, file, index, alias)
+	patch(addZIP("descriptor-size", retrySecond, control, file, index, alias), func(data []byte) {
+		data[bytes.Index(data, []byte("PK\x07\x08"))+8] ^= 2
+	})
+	// Info-ZIP Unicode Comment v1, CRC32 of "hi", replacement "bye".
+	control.extra = []byte("uc\x08\x00\x01\xac\x2a\x93\xd8bye")
+	addZIP("comment-override", retrySecond, control, file, index, alias)
+	control.extra[5] ^= 1
+	addZIP("comment-bad-crc", wantFirst, control, file, index, alias)
+
+	// A stored entry makes the version editable without changing the CRC.
+	last := entry{name: "./" + file.name, data: second.data, store: true}
+	patch(addZIP("checksum", outcome{Error: "extract_failed_ziparchive"}, file, index, last), func(data []byte) {
+		data[bytes.Index(data, []byte("Version: 2.0"))+len("Version: ")] = '9'
+	})
+
 	rewrite(addZIP("zip64-size", retrySecond, asset, file, index, alias), func(data []byte) []byte {
 		// The ordinary size incorrectly includes the ZIP64 end record and
 		// locator, so the directory appears to end at the ordinary record.

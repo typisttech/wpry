@@ -34,7 +34,10 @@ func compare(t *testing.T, dir string, tc fixture) {
 		t.Errorf("path = %q, want %q", path, tc.Path)
 	}
 	if tc.Error != "" {
-		target := map[string]error{"invalid": zip.ErrFormat, "missing": wpry.ErrNoHeader}[tc.Error]
+		target := map[string]error{
+			"invalid": zip.ErrFormat, "missing": wpry.ErrNoHeader,
+			"extract_failed_ziparchive": zip.ErrChecksum,
+		}[tc.Error]
 		if target == nil || !errors.Is(err, target) {
 			t.Errorf("error = %v, want %v", err, target)
 		}

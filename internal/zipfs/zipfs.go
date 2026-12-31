@@ -8,12 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"slices"
 	"strings"
-	"unicode/utf8"
-
-	"github.com/spf13/afero"
-	"github.com/spf13/afero/zipfs"
 )
 
 // Open lets WPry read headers from the same file WordPress would
@@ -80,50 +75,7 @@ func indexArchive(src *localReader, size int64) (fs.FS, error) {
 			}
 		}
 	}
-	zr.File, err = indexEntries(zr.File, fallback)
-	if err != nil {
-		return nil, err
-	}
-	return packageRoot(zr)
-}
-
-func packageRoot(zr *zip.Reader) (fs.FS, error) {
-	if len(zr.File) == 0 {
-		return nil, zip.ErrFormat
-	}
-
-	// Like WP_Upgrader::install_package(), descend only for a single directory.
-	// https://github.com/WordPress/wordpress-develop/blob/680ea1425b8004e8df3e10adf0fa62f8a12489b8/src/wp-admin/includes/class-wp-upgrader.php#L845-L861
-	archive := zipfs.New(zr)
-	entries, err := fs.ReadDir(afero.NewIOFS(archive), ".")
-	if err != nil {
-		return nil, fmt.Errorf("reading zip: %w", err)
-	}
-	if len(entries) == 1 && entries[0].IsDir() {
-		// PclZip preserves the raw directory bytes, which may be CP437.
-		// Select the root before io/fs requires valid UTF-8 paths.
-		archive = afero.NewBasePathFs(archive, entries[0].Name())
-	}
-	return packageFS{afero.NewIOFS(archive)}, nil
-}
-
-// PclZip preserves filename bytes. Allow a raw basename returned by
-// ReadDir even when io/fs would reject its encoding.
-type packageFS struct{ archive afero.IOFS }
-
-func (p packageFS) Open(name string) (fs.File, error) {
-	if !utf8.ValidString(name) && !strings.Contains(name, "/") {
-		f, err := p.archive.Fs.Open(name)
-		if err != nil {
-			return nil, fmt.Errorf("opening raw zip entry: %w", err)
-		}
-		return f, nil
-	}
-	f, err := p.archive.Open(name)
-	if err != nil {
-		return nil, fmt.Errorf("opening zip entry: %w", err)
-	}
-	return f, nil
+	return indexEntries(zr.File, fallback)
 }
 
 func pclZipName(raw string) string {
@@ -147,7 +99,7 @@ func pclZipName(raw string) string {
 	return name
 }
 
-func indexEntries(files []*zip.File, fallback bool) ([]*zip.File, error) {
+func indexEntries(files []*zip.File, fallback bool) (fs.FS, error) {
 	entries := make([]*zip.File, 0, len(files))
 	for _, f := range files {
 		isDir := strings.HasSuffix(f.Name, "/")
@@ -179,10 +131,7 @@ func indexEntries(files []*zip.File, fallback bool) ([]*zip.File, error) {
 		entries = append(entries, f)
 	}
 
-	// WordPress overwrites files in archive order. Afero keeps the first
-	// entry at each normalized path, so present the last write first.
-	slices.Reverse(entries)
-	return entries, validateZipPaths(entries)
+	return packageRoot(entries)
 }
 
 // prepareZipFile returns any extra directory created before the file write.
@@ -221,33 +170,6 @@ func zipDirectory(name string) string {
 		return ""
 	}
 	return strings.TrimPrefix(dir, "/") + "/"
-}
-
-func validateZipPaths(entries []*zip.File) error {
-	// WordPress creates directories before writing any files. A file cannot
-	// replace an explicit directory or a parent needed by another entry.
-	// https://github.com/WordPress/wordpress-develop/blob/680ea1425b8004e8df3e10adf0fa62f8a12489b8/src/wp-admin/includes/file.php#L1881-L1953
-	dirs := make(map[string]bool)
-	for _, f := range entries {
-		// A backslash at the end of a parent name is trimmed during
-		// directory creation, leaving the original write path unavailable.
-		if strings.Contains(f.Name, `\/`) {
-			return zip.ErrFormat
-		}
-		for dir := path.Dir("/" + f.Name); dir != "/" && !dirs[dir]; dir = path.Dir(dir) {
-			dirs[dir] = true
-		}
-	}
-	for _, f := range entries {
-		if strings.HasSuffix(f.Name, "/") {
-			continue
-		}
-		base := path.Base(f.Name)
-		if base == "." || base == ".." || dirs[path.Clean("/"+f.Name)] {
-			return zip.ErrFormat
-		}
-	}
-	return nil
 }
 
 func skipZipEntry(f *zip.File) bool {

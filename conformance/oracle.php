@@ -25,6 +25,9 @@ function package_root($zip) {
         return null;
     }
     if (is_wp_error($result)) {
+        if ($result->get_error_code() === 'extract_failed_ziparchive') {
+            return $result;
+        }
         if (in_array($result->get_error_code(), [
             'incompatible_archive', 'empty_archive_pclzip',
             'copy_failed_ziparchive', 'copy_failed_pclzip',
@@ -79,6 +82,9 @@ function header_fields($kind) {
 function headers($kind, $input) {
     if (str_ends_with($input, '.zip')) {
         $input = package_root($input);
+        if (is_wp_error($input)) {
+            return $input->get_error_code();
+        }
         if ($input === null) {
             return 'invalid';
         }

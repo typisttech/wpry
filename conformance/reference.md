@@ -149,7 +149,7 @@ For optional fields, the suite omits empty strings and preserves `"0"`.
 | `Kind` | Package type set by the generator. |
 | `Filename` | Name of the input inside the case directory. `existingZIP` sets this to `input.zip`. |
 | `Expected` | [Complete header map](README.md#test-an-existing-zip) for a match. Omit it on errors. |
-| `Error` | Use `missing` for no header or `invalid` for a malformed ZIP. Go checks `wpry.ErrNoHeader` or `zip.ErrFormat` with `errors.Is`. |
+| `Error` | Use `missing` for no header or `invalid` for a malformed ZIP. Go checks `wpry.ErrNoHeader` or `zip.ErrFormat` with `errors.Is`. See [ZIP comparisons](#zip-comparisons) for checksum failures. |
 | `Path` | Filename WPry reports for a file or directory, or the path relative to the [package root](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
 | `PclZip` | True when WordPress should load PclZip. The default is false. |
 | `Libzip` | Expected WordPress outcomes keyed by exact libzip version when they differ from 1.11.3. WPry always uses the main expectation. |
@@ -160,6 +160,11 @@ The fixtures distinguish a retry with PclZip from a failed write. Both
 extractors can fail to create a directory or write a file. The suite
 classifies those errors and an empty source as `invalid`. A sole empty
 directory gives a valid package root with a `missing` header.
+
+In the `checksum` case, the last write contains a damaged header.
+WordPress reports `extract_failed_ziparchive`. WPry must return an error
+matching `zip.ErrChecksum` and an empty path. A PHP warning about the CRC
+is expected for this fixture.
 
 The `local-utf8`, `local-name`, and `local-unicode` cases change only the
 first local header. The `flagged-control` and `cp437-symbol` cases differ
@@ -181,6 +186,7 @@ means WordPress rejected the archive.
 
 | Fixture | WPry and WordPress with 1.11.3 | Playground with 1.9.2 | WordPress with 1.12.1 |
 | --- | --- | --- | --- |
+| `descriptor-size`, `comment-override` | Retry, then Second | First | Retry, then Second |
 | `normalized-time`, `zip64-disk-count`, `zip64-size` | Retry, then Second | First | Retry, then Second |
 | `ascii-override` | Retry, then Missing | First | Retry, then Missing |
 | `flagged-control` | Missing | Retry, then Missing | Missing |

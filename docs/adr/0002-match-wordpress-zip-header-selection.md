@@ -58,11 +58,10 @@ and defer configuration until a caller needs it.
 ## Implementation choices
 
 Keep ZIP handling internal until a library consumer needs a public API.
-Prefer Go's standard library. Replace [Afero](0001-keep-afero-for-zip-scanning.md)
-when a simpler alternative passes the compatibility tests. Consider a
-maintained dependency when it removes substantial custom code and its
-license and security record suit WPry. For custom parsing, document the
-WordPress discrepancy and why existing libraries cannot handle it.
+Prefer Go's standard library. Consider a maintained dependency when
+it removes substantial custom code and its license and security record
+suit WPry. For custom parsing, document the WordPress discrepancy and
+why existing libraries cannot handle it.
 
 ## How WPry selects the extractor
 
@@ -92,10 +91,21 @@ bytes. With a matching checksum, a field can change `cafe/` to `café/`.
 A conflicting ASCII replacement triggers a retry. PclZip uses the
 original filename bytes, including those in the package root.
 
+[libzip also checks Unicode Comment fields](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_dirent.c#L520-L529)
+in the central directory. For example, an ASCII replacement of `hi` with
+`bye` triggers a retry if the checksum matches `hi`. A stale checksum
+makes libzip ignore the replacement.
+
 The [libzip consistency checks](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_open.c#L599-L628)
 also cover the version, compression method, raw DOS date and time, CRC,
 and sizes. Two timestamps can represent the same instant but have
 different bytes. That difference can change [which header WordPress reads](../../conformance/reference.md#version-checks).
+
+When a local header defers the CRC and sizes to a
+[data descriptor](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_dirent.c#L559-L587),
+WPry uses the central compressed size to locate it without inflating the
+entry. A mismatch on an unrelated asset can switch the whole package to
+PclZip. Go normally checks the descriptor only when reading the entry.
 
 Malformed extra fields and invalid UTF-8 in a flagged comment can trigger
 a retry. WPry uses libzip 1.11.3's UTF-8 checks because Go rejects some
@@ -132,6 +142,12 @@ WordPress prepares directories before it writes files. For example,
 then stays at the top level. If a file must also be a directory, the
 write fails. WordPress stops there. WPry reports an invalid ZIP.
 
-Afero keeps the first entry at each path. WPry reverses the validated
-entries so Afero exposes the last write. The CLI reports `main.php` for
+WPry indexes files by extraction path in archive order. Each write
+replaces the previous entry at that path. The CLI reports `main.php` for
 `./example/main.php` when `example/` is the sole top-level directory.
+
+This supersedes [ADR 0001](0001-keep-afero-for-zip-scanning.md). Afero
+could return the advertised number of bytes and hide a checksum error
+at the end of a short file. WPry opens the selected `zip.File` directly
+so the parser receives the error. The index keeps raw filename bytes,
+including names that Go's `zip.Reader.Open` would reject.
