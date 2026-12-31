@@ -12,15 +12,18 @@ import (
 	"github.com/typisttech/wpry"
 )
 
-// In #301 the CLI read the plugin from the ZIP but failed with "invalid
-// argument" on the same file after WordPress extracted it with PclZip.
-// Linux accepts the raw filename byte 0x82. macOS filesystems can reject it.
+// PclZip preserves filename bytes when WordPress extracts a ZIP. The CLI
+// must find the same plugin in the ZIP and the extracted directory, even
+// when the filename contains invalid UTF-8.
 func TestRun_RawDirectoryCandidate(t *testing.T) {
 	t.Parallel()
 
+	// Linux allows this filename. macOS filesystems can reject it on creation.
 	const name = "caf\x82.php"
 	const contents = "<?php\n/* Plugin Name: First plugin */\n"
-	// Both scans must open the original name. Only JSON encoding replaces 0x82 with U+FFFD.
+
+	// JSON replaces 0x82 with U+FFFD. Doing that before opening the file
+	// would make the CLI look for a different name on disk.
 	want := result{File: "caf\ufffd.php", Plugin: wpry.Plugin{Name: "First plugin"}}
 
 	dir := t.TempDir()
