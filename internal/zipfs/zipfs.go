@@ -1,7 +1,8 @@
-package main
+package zipfs
 
 import (
 	"archive/zip"
+	"fmt"
 	"io/fs"
 	"strings"
 
@@ -9,12 +10,13 @@ import (
 	"github.com/spf13/afero/zipfs"
 )
 
-func openZipFS(path string) (fs.FS, func() error, error) {
+// Open returns the package filesystem and a function to close the archive.
+func Open(path string) (fs.FS, func() error, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("invalid zip: %w", err)
 	}
-	cleanup := func() error { return zr.Close() }
+	cleanup := zr.Close
 
 	var root string
 	for _, f := range zr.File {
@@ -46,7 +48,7 @@ func openZipFS(path string) (fs.FS, func() error, error) {
 		fsys, err = fs.Sub(fsys, root)
 		if err != nil {
 			_ = cleanup()
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("invalid zip: %w", err)
 		}
 	}
 

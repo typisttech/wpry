@@ -12,8 +12,8 @@ Enable ZipArchive. Use an empty, writable extraction directory with enough
 disk space. Exclude third-party hooks and filters. A single reference
 environment keeps results consistent across hosts.
 
-Pin the WordPress revision, PHP and libzip versions for each comparison.
-Propose upgrades automatically and verify the results before adopting them.
+Pin the WordPress version and PHP major and minor versions for each comparison.
+Verify proposed upgrades with the [conformance suite](../conformance/README.md#update-the-pinned-versions) before adopting them.
 Keep WPry a standalone Go executable. Only the comparison suite needs PHP.
 
 ## File selection
@@ -60,13 +60,17 @@ reported paths and header selection even when signatures stay the same.
 
 ## Verification
 
+The [conformance suite](../conformance/README.md) compares WPry with
+WordPress Playground. Its [reference](../conformance/reference.md) describes
+the checks and known differences.
+
 Keep ordinary Go tests independent of PHP. Give each confirmed discrepancy
 a minimal deterministic regression test. Share fixtures across plugins and
 themes when both are affected. Generate archives in tests unless the structure
 requires a binary fixture.
 
 Prepare the pinned WordPress environment before testing. Run comparisons
-offline in a separate CI job when relevant code, fixtures or the environment
+in a separate CI job when relevant code, fixtures or the environment
 change. Compare archive acceptance within the [scan limits](adr/0002-match-wordpress-zip-header-selection.md#scan-limits),
 the selected file and its contents. Check WPry's reported path separately.
 Run bounded differential fuzzing on a schedule so routine CI stays predictable.
