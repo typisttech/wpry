@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/typisttech/wpry"
+	"github.com/typisttech/wpry/internal/dirfs"
 	"github.com/typisttech/wpry/internal/zipfs"
 )
 
@@ -49,16 +50,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 		switch {
 		case fi.IsDir():
-			res = runLocalDir(ctx, path, cfg)
+			res = runPackage(ctx, path, cfg, dirfs.Open)
 		case strings.EqualFold(filepath.Ext(path), ".zip"):
-			fsys, cleanup, err := zipfs.Open(path)
-			if err != nil {
-				res = result{Err: err}
-				break
-			}
-			defer func() { _ = cleanup() }()
-
-			res = runDir(ctx, fsys, cfg)
+			res = runPackage(ctx, path, cfg, zipfs.Open)
 		default:
 			res = runFile(ctx, path)
 		}
@@ -78,6 +72,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	return render(stdout, re)
+}
+
+func runPackage(ctx context.Context, path string, cfg config, open func(string) (fs.FS, func() error, error)) result {
+	fsys, closeFS, err := open(path)
+	if err != nil {
+		return result{Err: err}
+	}
+	defer func() { _ = closeFS() }()
+
+	return runDir(ctx, fsys, cfg)
 }
 
 func runDir(ctx context.Context, fsys fs.FS, cfg config) result {

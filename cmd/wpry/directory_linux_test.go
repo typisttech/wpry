@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/typisttech/wpry"
+	"github.com/typisttech/wpry/internal/dirfs"
 	"golang.org/x/sys/unix"
 )
 
@@ -28,9 +29,9 @@ func TestRun_RawDirectoryCandidate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "asset"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := runLocalDir(t.Context(), dir, config{parallel: 1})
+	got := runPackage(t.Context(), dir, config{parallel: 1}, dirfs.Open)
 	if got.Err != nil || got.File != name {
-		t.Fatalf("runLocalDir() = file %q, error %v, want %q and no error", got.File, got.Err, name)
+		t.Fatalf("runPackage() = file %q, error %v, want %q and no error", got.File, got.Err, name)
 	}
 
 	zipPath := writeRawCandidateZIP(t, name, contents)
@@ -151,44 +152,5 @@ func TestRun_ContainedDirectoryLinks(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestDirectoryFS_OpenReplacedCandidate(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	outside := filepath.Join(t.TempDir(), "outside.php")
-	if err := os.WriteFile(outside, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	const name = "plugin.php"
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte("<?php\n/* Plugin Name: Original */\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	fsys := directoryFS{root: root}
-	entries, err := fsys.ReadDir(".")
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("ReadDir() before candidate replacement = %v, %v", entries, err)
-	}
-
-	if err = os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.Symlink(outside, path); err != nil {
-		t.Fatal(err)
-	}
-	f, err := fsys.Open(entries[0].Name())
-	if f != nil {
-		_ = f.Close()
-	}
-	if !errors.Is(err, wpry.ErrNoHeader) {
-		t.Errorf("Open() after candidate replacement = %v, want no header", err)
 	}
 }

@@ -1,7 +1,6 @@
-package main
+package dirfs
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,14 +11,14 @@ import (
 	"github.com/typisttech/wpry"
 )
 
-func runLocalDir(ctx context.Context, path string, cfg config) result {
+// Open exposes regular files in the selected directory for header discovery.
+// The caller must close the directory after both parsers finish.
+func Open(path string) (fs.FS, func() error, error) {
 	root, err := os.OpenRoot(path)
 	if err != nil {
-		return result{Err: fmt.Errorf("reading directory: %w", candidateOpenError(".", err))}
+		return nil, nil, fmt.Errorf("reading directory: %w", candidateOpenError(".", err))
 	}
-	defer root.Close()
-
-	return runDir(ctx, directoryFS{root: root, absolutePrefix: absoluteRootPrefix(root)}, cfg)
+	return directoryFS{root: root, absolutePrefix: absoluteRootPrefix(root)}, root.Close, nil
 }
 
 func absoluteRootPrefix(root *os.Root) string {
@@ -56,7 +55,7 @@ func (d directoryFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	}
 	entries, err := fs.ReadDir(d.root.FS(), name)
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // ReadDir already returns a path error for the requested directory.
 	}
 
 	candidates := entries[:0]
@@ -74,7 +73,7 @@ func (d directoryFS) ReadDir(name string) ([]fs.DirEntry, error) {
 
 func (d directoryFS) Open(name string) (fs.File, error) {
 	if name == "." {
-		return d.root.FS().Open(name)
+		return d.root.FS().Open(name) //nolint:wrapcheck // Preserve the filesystem’s open error for the root.
 	}
 	if name == ".." || filepath.Base(name) != name {
 		return nil, candidateOpenError(name, fs.ErrInvalid)
@@ -110,7 +109,7 @@ func (d directoryFS) regularPath(name string) (string, error) {
 	if err != nil {
 		target, linkErr := d.root.Readlink(name)
 		if linkErr != nil {
-			return "", err
+			return "", err //nolint:wrapcheck // Open reports this error against the original candidate name.
 		}
 		// Root rejects absolute links. Resolve matching links through the same
 		// rooted handle without cleaning away any path components.

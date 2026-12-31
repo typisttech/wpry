@@ -1,5 +1,5 @@
 //go:build !unix
 
-package main
+package dirfs
 
 const nonblockFlag = 0
