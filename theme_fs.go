@@ -7,11 +7,9 @@ import (
 	"strings"
 )
 
-// ParseThemeFS reads the first file in the root of fsys whose name matches
-// style.css without regard to case. It returns the theme and the filename
-// with its original spelling. The error matches [ErrNoHeader] if the listing
-// has no matching entry or the stylesheet lacks a nonempty theme name.
-// If opening or reading the selected entry fails, the error wraps that failure.
+// ParseThemeFS scans the main Stylesheet (style.css) under fsys (style.css) and
+// attempts to parse its headers. If successful, a [Theme] struct and its path
+// are returned. If no header is found, the error matches [ErrNoHeader].
 func ParseThemeFS(ctx context.Context, fsys fs.FS) (Theme, string, error) {
 	type result struct {
 		theme Theme

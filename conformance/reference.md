@@ -61,7 +61,7 @@ For optional fields, the suite omits empty strings and preserves `"0"`.
 | `Filename` | Name of the input inside the case directory. `existingZIP` sets this to `input.zip`. |
 | `Expected` | [Complete header map](README.md#test-an-existing-zip) for a match. Omit it on errors. |
 | `Error` | Use `missing` for no header or `invalid` for a malformed ZIP. Go checks `wpry.ErrNoHeader` or `zip.ErrFormat` with `errors.Is`. |
-| `Path` | Filename WPry reports for a file or directory, or the [package-relative path](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
+| `Path` | Filename WPry reports for a file or directory, or the path relative to the [package root](../GLOSSARY.md#language) for a ZIP. Omit it when no file should appear. |
 | `PclZip` | True when WordPress should load PclZip. The JSON key is `pcl_zip` and defaults to false. |
 | `Known` | Expected WPry header for a documented difference. By default WPry must match WordPress. |
 

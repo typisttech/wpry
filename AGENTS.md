@@ -1,36 +1,19 @@
 # WPry
 
-The root Go package parses headers, converts text to UTF-8, and scans
-`fs.FS` inputs. The CLI and conformance tests open ZIPs with `internal/zipfs`.
-The CLI runs plugin and theme parsing concurrently. Preserve either outcome
-when both succeed.
+## Layout
+- Root package `github.com/typisttech/wpry` is the library: header parsing, encoding normalization, and `fs.FS` helpers.
+- `cmd/wpry` is the CLI. It races plugin and theme parsing for files, directories, and zip archives, then returns the first successful result. If both parses could succeed, the winner is intentionally nondeterministic.
 
-## Before changing behavior
+## Verification
+- Full suite: `go test ./...`
+- Library-only loop: `go test .`
+- CLI/testscript loop: `go test ./cmd/wpry`
+- Refresh `testscript` golden files only when output intentionally changed: `WPRY_UPDATE_SCRIPTS=1 go test ./cmd/wpry`
+- For non-trivial changes, also run `golangci-lint run`
 
-- For discovery, errors, public APIs, or WordPress comparisons, read the
-  [compatibility target](docs/wordpress-compatibility.md).
-- For ZIP entries, package roots, or reported paths, read
-  [ADR 0002](docs/adr/0002-match-wordpress-zip-header-selection.md).
-  For ZIP filesystem changes, also read
-  [ADR 0001](docs/adr/0001-keep-afero-for-zip-scanning.md).
-- For comparison cases, checked-in ZIPs, or version updates, follow the
-  [conformance guide](conformance/README.md).
-
-## Preserve fixtures and dependency boundaries
-
-Keep the CR and CRLF endings that `.editorconfig` specifies in `testdata/`.
-CLI scripts in `cmd/wpry/testdata/script/*.txt` use the system `zip` command.
-
-Production imports must pass `depguard` in [`.golangci.yml`](.golangci.yml).
-Use the standard library, `golang.org/x`, `github.com/spf13/afero`, or this
-module. Use the standard library or `github.com/google/go-cmp/cmp` for
-test assertions. Keep `testify` out of tests.
-
-## Verify changes
-
-Run `go test .` for the library or `go test ./cmd/wpry` for the CLI while
-iterating. Only refresh golden files for deliberate CLI output changes.
-Run `WPRY_UPDATE_SCRIPTS=1 go test ./cmd/wpry` and inspect the script diff.
-
-Run `go test ./...` before finishing and `golangci-lint run` for nontrivial
-changes. Default Go tests omit the [offline comparison](conformance/README.md#run-the-comparison).
+## Gotchas
+- For header discovery, error handling, API changes or WordPress comparisons, read the [compatibility target](docs/wordpress-compatibility.md).
+- When changing ZIP entry handling, package root selection, or reported ZIP paths, read [ADR 0002](docs/adr/0002-match-wordpress-zip-header-selection.md). For ZIP filesystem changes, see [why WPry keeps Afero](docs/adr/0001-keep-afero-for-zip-scanning.md).
+- CLI script tests live in `cmd/wpry/testdata/script/*.txt` and the zip scenarios shell out to `zip`.
+- Preserve fixture line endings in `testdata/`; `.editorconfig` forces CR and CRLF for specific parser fixtures.
+- `.golangci.yml` uses strict `depguard`: non-test code is limited to stdlib, `golang.org/x`, `github.com/spf13/afero`, and this module. Tests must not add `testify`; use stdlib or `github.com/google/go-cmp/cmp`.

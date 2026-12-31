@@ -8,13 +8,12 @@ import (
 	"strings"
 )
 
-// ErrNoHeader means the parser found no nonempty name for the requested
-// package type. Use [errors.Is] to check for it in a wrapped error.
+// ErrNoHeader indicates that no matching WordPress header was found.
 var ErrNoHeader = errors.New("no header found")
 
-// Plugin holds the string fields of a [WordPress plugin header].
+// Plugin represents parsed [WordPress plugin headers].
 //
-// [WordPress plugin header]: https://developer.wordpress.org/plugins/plugin-basics/header-requirements/
+// [WordPress plugin headers]: https://developer.wordpress.org/plugins/plugin-basics/header-requirements/
 type Plugin struct {
 	Name            string `json:"name,omitempty"`
 	URI             string `json:"uri,omitempty"`
@@ -33,9 +32,14 @@ type Plugin struct {
 	Network         string `json:"network,omitempty"`
 }
 
-// ParsePlugin reads a plugin header from the first 8 KiB of r.
-// It returns [ErrNoHeader] if the Plugin Name field is empty or absent.
-// See WordPress [get_plugin_data] for the plugin metadata fields.
+// ParsePlugin reads from r and attempts to extract WordPress plugin headers. If
+// a plugin name is found, it returns a populated [Plugin] struct. If no
+// plugin name is found, it returns [ErrNoHeader].
+//
+// The function mirrors WordPress [get_plugin_data] function:
+//   - CR is normalized to LF
+//   - best-effort encoding conversion is applied
+//   - only the first 8 KiB is read
 //
 // [get_plugin_data]: https://developer.wordpress.org/reference/functions/get_plugin_data/
 func ParsePlugin(r io.Reader) (Plugin, error) {
