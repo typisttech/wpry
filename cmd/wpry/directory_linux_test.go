@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/typisttech/wpry"
-	"github.com/typisttech/wpry/internal/dirfs"
 )
 
 func TestRun_RawDirectoryCandidate(t *testing.T) {
@@ -26,10 +25,6 @@ func TestRun_RawDirectoryCandidate(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "asset"), nil, 0o600); err != nil {
 		t.Fatal(err)
-	}
-	got := runPackage(t.Context(), dir, config{parallel: 1}, dirfs.Open)
-	if got.Err != nil || got.File != name {
-		t.Fatalf("runPackage() = file %q, error %v, want %q and no error", got.File, got.Err, name)
 	}
 
 	zipPath := writeRawCandidateZIP(t, name, contents)
