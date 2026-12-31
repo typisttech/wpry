@@ -1,8 +1,7 @@
 # conformance
 
 On Linux, run these commands from this directory with Go and mise.
-Preparation builds WPry and installs WordPress in [Playground](https://developer.wordpress.org/playground/developers/local-development/).
-The comparison needs only loopback networking.
+Preparation needs internet access. The comparison needs only loopback networking.
 
 ```sh
 mise x node@26.15.1 -- node prepare.mjs
@@ -13,9 +12,24 @@ Repeat preparation after changing WPry. Each comparison regenerates the
 fixtures, so edits to `fixtures.go` need no preparation. The generated site,
 binary and cases live in `_artifacts/`.
 
+## How the scripts work
+
+1. [`prepare.mjs`](prepare.mjs) builds WPry and installs a fresh WordPress
+   site in [Playground](https://developer.wordpress.org/playground/developers/local-development/).
+   It saves the site directory and Playground CLI version in `_artifacts/prepared.json`.
+2. [`run.mjs`](run.mjs) reads `prepared.json` and runs [`fixtures.go`](fixtures.go)
+   to generate the inputs. It creates a Playground Blueprint that runs
+   [`oracle.php`](oracle.php) once per input. It then runs WPry on the same
+   inputs, compares header names and versions, and checks WPry's reported
+   path separately.
+
+Both scripts import [`playground.mjs`](playground.mjs). This shared module
+defines the version pins and artifact paths. Its `playground()` function
+mounts the site at `/wordpress` and runs the Blueprint with PHP 8.5.
+You only need to run the two commands above.
+
 Each fixture runs in a fresh PHP request so loading PclZip signals fallback
 for that ZIP alone. WordPress selects the package root and checks the header.
-We compare names and versions, then check WPry's package-relative path.
 One WPry worker keeps plugin selection deterministic. Duplicate entries
 exercise both orders and pin [#285](https://github.com/typisttech/wpry/issues/285)
 until WPry selects the last entry.
