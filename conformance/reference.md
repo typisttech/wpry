@@ -161,10 +161,16 @@ extractors can fail to create a directory or write a file. The suite
 classifies those errors and an empty source as `invalid`. A sole empty
 directory gives a valid package root with a `missing` header.
 
-In the `checksum` case, the last write contains a damaged header.
+In `descriptor-crc`, a wrong descriptor CRC on the alias triggers a retry
+with PclZip. In `descriptor-zero-crc`, ZipArchive accepts a zero descriptor
+CRC on the first candidate. Both payloads are intact.
+
+In `checksum`, the last write contains a damaged header. In
+`central-zero-crc`, the payload checksum differs from the zero CRC in the
+central directory.
 WordPress reports `extract_failed_ziparchive`. WPry must return an error
 matching `zip.ErrChecksum` and an empty path. A PHP warning about the CRC
-is expected for this fixture.
+is expected for both fixtures.
 
 The `local-utf8`, `local-name`, and `local-unicode` cases change only the
 first local header. The `flagged-control` and `cp437-symbol` cases differ
@@ -186,7 +192,7 @@ means WordPress rejected the archive.
 
 | Fixture | WPry and WordPress with 1.11.3 | Playground with 1.9.2 | WordPress with 1.12.1 |
 | --- | --- | --- | --- |
-| `descriptor-size`, `comment-override` | Retry, then Second | First | Retry, then Second |
+| `descriptor-crc`, `descriptor-size`, `comment-override` | Retry, then Second | First | Retry, then Second |
 | `normalized-time`, `zip64-disk-count`, `zip64-size` | Retry, then Second | First | Retry, then Second |
 | `ascii-override` | Retry, then Missing | First | Retry, then Missing |
 | `flagged-control` | Missing | Retry, then Missing | Missing |

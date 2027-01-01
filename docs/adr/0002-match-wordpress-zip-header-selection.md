@@ -105,7 +105,13 @@ When a local header defers the CRC and sizes to a
 [data descriptor](https://github.com/nih-at/libzip/blob/v1.11.3/lib/zip_dirent.c#L559-L587),
 WPry uses the central compressed size to locate it without inflating the
 entry. A mismatch on an unrelated asset can switch the whole package to
-PclZip. Go normally checks the descriptor only when reading the entry.
+PclZip. A zero descriptor CRC is allowed.
+
+Once WPry has chosen the extractor, it clears the descriptor flag in
+memory. Otherwise Go would reject an intact file at EOF if the descriptor
+CRC differed from the central directory. The payload must still match
+the central CRC. WPry checks a zero central CRC itself because Go skips
+that check when the flag is clear.
 
 Malformed extra fields and invalid UTF-8 in a flagged comment can trigger
 a retry. WPry uses libzip 1.11.3's UTF-8 checks because Go rejects some

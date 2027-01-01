@@ -40,7 +40,10 @@ func decodeNames(src *localReader, files []*zip.File) bool {
 	return true
 }
 
-const utf8Flag = 0x800
+const (
+	descriptorFlag = 8
+	utf8Flag       = 0x800
+)
 
 type headerName struct {
 	raw  string
@@ -92,8 +95,7 @@ func (r *localReader) consistent(f *zip.File, extra []byte, dataOffset int64) bo
 		return false
 	}
 	crc := le.Uint32(h[14:])
-	const descriptor = 8
-	if le.Uint16(h[6:])&descriptor == 0 {
+	if le.Uint16(h[6:])&descriptorFlag == 0 {
 		return crc == f.CRC32 && size == f.UncompressedSize64 && compressed == f.CompressedSize64
 	}
 	wide := le.Uint32(h[18:]) == math.MaxUint32 || le.Uint32(h[22:]) == math.MaxUint32

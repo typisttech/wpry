@@ -136,6 +136,9 @@ func indexEntries(files []*zip.File, fallback bool) (fs.FS, error) {
 
 // prepareZipFile returns any extra directory created before the file write.
 func prepareZipFile(f *zip.File, fallback bool) string {
+	// Descriptor checks already determined which extractor to use. Do not
+	// let archive/zip reject the selected file over the same metadata at EOF.
+	f.Flags &^= descriptorFlag
 	if !f.Mode().IsRegular() {
 		f.SetMode(f.Mode().Perm())
 	}

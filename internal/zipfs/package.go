@@ -2,6 +2,7 @@ package zipfs
 
 import (
 	"archive/zip"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"path"
@@ -94,16 +95,40 @@ func (p packageFS) Open(name string) (fs.File, error) {
 			return nil, &fs.PathError{Op: op, Path: name, Err: fs.ErrNotExist}
 		}
 		if f != nil {
-			// Read directly so the parser sees checksum errors reported at EOF.
-			r, err := f.Open()
-			if err != nil {
-				return nil, &fs.PathError{Op: op, Path: name, Err: err}
-			}
-			return entryFile{r, f.FileInfo()}, nil
+			return openEntry(name, f)
 		}
 		p.root += name + "/"
 	}
 	return &directory{header: zip.FileHeader{Name: name + "/"}, entries: p.children()}, nil
+}
+
+func openEntry(name string, f *zip.File) (fs.File, error) {
+	// Read directly so the parser sees checksum errors reported at EOF.
+	r, err := f.Open()
+	if err != nil {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+	}
+	if f.CRC32 == 0 {
+		r = &zeroCRCReader{ReadCloser: r}
+	}
+	return entryFile{r, f.FileInfo()}, nil
+}
+
+// Without a descriptor, archive/zip checks only nonzero central CRCs.
+// A zero CRC is also a valid checksum and must match the payload.
+type zeroCRCReader struct {
+	io.ReadCloser
+
+	crc uint32
+}
+
+func (r *zeroCRCReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	r.crc = crc32.Update(r.crc, crc32.IEEETable, p[:n])
+	if err == io.EOF && r.crc != 0 {
+		return n, zip.ErrChecksum
+	}
+	return n, err //nolint:wrapcheck // io.Reader must return io.EOF unchanged.
 }
 
 type entryFile struct {

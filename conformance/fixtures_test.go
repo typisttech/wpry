@@ -221,7 +221,13 @@ func archive(t *testing.T, path string, entries ...entry) {
 // comparison varies with the installed libzip version.
 func libzipOutcomes(id string, first, second header) map[string]outcome {
 	switch id {
-	case "descriptor-size", "comment-override", "normalized-time", "ascii-override", "zip64-disk-count", "zip64-size":
+	case "descriptor-crc",
+		"descriptor-size",
+		"comment-override",
+		"normalized-time",
+		"ascii-override",
+		"zip64-disk-count",
+		"zip64-size":
 		return map[string]outcome{"1.9.2": {Result: first}}
 	case "matching-unicode-control":
 		return map[string]outcome{"1.9.2": {Result: second, PclZip: true}}
@@ -269,7 +275,7 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		return path
 	}
 
-	// Keep each raw header mutation on the first entry.
+	// Patch the generated ZIP without recomputing checksums.
 	rewrite := func(path string, edit func([]byte) []byte) {
 		t.Helper()
 		root, err := os.OpenRoot(filepath.Dir(path))
@@ -294,6 +300,21 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 	addZIP("comment-override", retrySecond, control, file, index, alias)
 	control.extra[5] ^= 1
 	addZIP("comment-bad-crc", wantFirst, control, file, index, alias)
+
+	// Only the descriptor changes. The selected payload still matches the central CRC.
+	patch(addZIP("descriptor-crc", retrySecond, file, index, alias), func(data []byte) {
+		data[bytes.LastIndex(data, []byte("PK\x07\x08"))+4] ^= 1
+	})
+	patch(addZIP("descriptor-zero-crc", wantFirst, file, index, alias), func(data []byte) {
+		offset := bytes.Index(data, []byte("PK\x07\x08")) + 4
+		clear(data[offset : offset+4])
+	})
+	patch(addZIP("central-zero-crc", outcome{Error: "extract_failed_ziparchive"}, file, index), func(data []byte) {
+		descriptor := bytes.Index(data, []byte("PK\x07\x08")) + 4
+		central := bytes.Index(data, []byte("PK\x01\x02")) + 16
+		clear(data[descriptor : descriptor+4])
+		clear(data[central : central+4])
+	})
 
 	// A stored entry makes the version editable without changing the CRC.
 	last := entry{name: "./" + file.name, data: second.data, store: true}
