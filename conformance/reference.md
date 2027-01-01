@@ -170,12 +170,15 @@ In `checksum`, the last write contains a damaged header. In
 central directory. The `checksum-limit` and `checksum-limit-zero` cases
 repeat these checks on stored entries exactly 8 KiB long. In
 `plugin-checksum-before-valid`, a single worker reads a damaged 8191-byte
-plugin before a valid one.
+plugin before a valid one. In `plugin-deflate-before-valid`, the first
+plugin has an invalid DEFLATE block.
 
-For each of these failures, WordPress reports `extract_failed_ziparchive`.
-WPry must return an error matching `zip.ErrChecksum` and an empty path.
-PHP may warn about the CRC. The Go-only `TestZIPHeaderLimit` covers an
-8193-byte entry whose last byte falls outside the scan limit.
+WordPress reports `extract_failed_ziparchive` for all these cases.
+WPry must return an empty path and preserve the cause. The tests check
+for `flate.CorruptInputError` on the invalid block and `zip.ErrChecksum`
+on checksum failures. PHP may warn about either failure.
+The Go-only `TestZIPHeaderLimit` covers an 8193-byte entry whose last
+byte falls outside the scan limit.
 
 The `local-utf8`, `local-name`, and `local-unicode` cases change only the
 first local header. The `flagged-control` and `cp437-symbol` cases differ

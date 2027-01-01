@@ -43,11 +43,15 @@ WordPress with [an empty source directory](https://github.com/WordPress/wordpres
 Classify both as invalid archives.
 
 Read at most the first 8 KiB of each candidate for header discovery.
-Stop if decompression or checksum verification fails in that prefix.
-With one plugin worker, a checksum error in `a.php` stops the scan
-before `b.php`. With multiple workers, `b.php` can finish first. The CLI
-keeps the first successful result from the plugin and theme parsers.
-Ordinary candidate open and read errors still allow a later success.
+Stop if a ZIP entry read fails in that prefix. The ZIP reader wraps the
+cause so the plugin scanner can identify a payload failure without
+enumerating every error a decompressor can return. An unexpected EOF
+while decompressing an entry stops the scan. The same error from an
+ordinary filesystem still allows a later candidate to succeed.
+
+With one plugin worker, a DEFLATE or checksum error in `a.php` stops the
+scan before `b.php`. With multiple workers, `b.php` can finish first.
+The CLI keeps the first successful result from the plugin and theme parsers.
 
 A stored entry can deliver exactly 8 KiB without reporting EOF. WPry
 checks the CRC when it receives the last declared byte, including when

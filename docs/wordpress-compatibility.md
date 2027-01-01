@@ -49,10 +49,10 @@ libzip 1.9.2 reads `1.0` from the same ZIP. See the
 [results by libzip version](../conformance/reference.md#version-checks).
 
 WPry verifies the CRC for ZIP entries it reads in full, up to 8 KiB.
-With `-parallel=1`, a checksum failure in `a.php` stops the plugin
-scan before `b.php`. With more workers, `b.php` can finish first. WordPress
-extracts the whole package, so it can also detect damage in larger files
-and unrelated assets. See the [scan limits](adr/0002-match-wordpress-zip-header-selection.md#scan-limits).
+With `-parallel=1`, a decompression or checksum failure in `a.php` stops
+the plugin scan before `b.php`. With more workers, `b.php` can finish first.
+WordPress extracts the whole package, so it can also detect damage in
+larger files and unrelated assets. See the [scan limits](adr/0002-match-wordpress-zip-header-selection.md#scan-limits).
 
 ## Supported platforms
 

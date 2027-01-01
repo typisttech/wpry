@@ -120,6 +120,13 @@ type entryFile struct {
 
 func (f *entryFile) Stat() (fs.FileInfo, error) { return f.header.FileInfo(), nil }
 
+// PayloadError marks a failed ZIP entry read so a scan can stop before
+// reporting a later candidate that WordPress would never reach.
+type PayloadError struct{ cause error }
+
+func (e *PayloadError) Error() string { return e.cause.Error() }
+func (e *PayloadError) Unwrap() error { return e.cause }
+
 // archive/zip checks nonzero CRCs at EOF. At the header limit the parser
 // may never request EOF, so check even a zero CRC on the last payload byte.
 func (f *entryFile) Read(p []byte) (int, error) {
@@ -128,8 +135,11 @@ func (f *entryFile) Read(p []byte) (int, error) {
 		f.read += uint64(n)
 		f.crc = crc32.Update(f.crc, crc32.IEEETable, p[:n])
 	}
-	if (err == nil || err == io.EOF) && f.read == f.header.UncompressedSize64 && f.crc != f.header.CRC32 {
-		return n, zip.ErrChecksum
+	if err != nil && err != io.EOF {
+		return n, &PayloadError{err}
+	}
+	if f.read == f.header.UncompressedSize64 && f.crc != f.header.CRC32 {
+		return n, &PayloadError{zip.ErrChecksum}
 	}
 	return n, err //nolint:wrapcheck // io.Reader must return io.EOF unchanged.
 }

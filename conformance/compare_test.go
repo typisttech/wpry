@@ -3,6 +3,7 @@ package conformance
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"encoding/json"
 	"errors"
 	"os"
@@ -34,6 +35,12 @@ func compare(t *testing.T, dir string, tc fixture) {
 	got, path, err := parse(t, filepath.Join(dir, tc.Filename), tc.Kind)
 	if path != tc.Path {
 		t.Errorf("path = %q, want %q", path, tc.Path)
+	}
+	if tc.ID == "plugin-deflate-before-valid" {
+		if _, ok := errors.AsType[flate.CorruptInputError](err); !ok {
+			t.Errorf("error = %v, want flate.CorruptInputError", err)
+		}
+		return
 	}
 	if tc.Error != "" {
 		target := map[string]error{

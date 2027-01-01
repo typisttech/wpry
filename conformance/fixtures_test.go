@@ -506,26 +506,26 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		entry{name: "caf\x82/asset"},
 		entry{name: "caf\x82/asset"},
 	)
-	checksum := outcome{Error: "extract_failed_ziparchive"}
+	extractFailed := outcome{Error: "extract_failed_ziparchive"}
 	zeroCRC := func(data []byte) {
 		descriptor := bytes.Index(data, []byte("PK\x07\x08")) + 4
 		central := bytes.Index(data, []byte("PK\x01\x02")) + 16
 		clear(data[descriptor : descriptor+4])
 		clear(data[central : central+4])
 	}
-	patch(addZIP("central-zero-crc", checksum, file, index), zeroCRC)
+	patch(addZIP("central-zero-crc", extractFailed, file, index), zeroCRC)
 
 	// Stored entries can deliver their last byte without reporting EOF.
 	full := entry{name: file.name, store: true, data: first.data + strings.Repeat(" ", 8192-len(first.data))}
 	damage := func(data []byte) {
 		data[bytes.Index(data, []byte("Version: 1.0"))+len("Version: ")] = '9'
 	}
-	patch(addZIP("checksum-limit", checksum, full, index), damage)
-	patch(addZIP("checksum-limit-zero", checksum, full, index), zeroCRC)
+	patch(addZIP("checksum-limit", extractFailed, full, index), damage)
+	patch(addZIP("checksum-limit-zero", extractFailed, full, index), zeroCRC)
 
 	// A stored entry makes the version editable without changing the CRC.
 	last := entry{name: "./" + file.name, data: second.data, store: true}
-	patch(addZIP("checksum", checksum, file, index, last), func(data []byte) {
+	patch(addZIP("checksum", extractFailed, file, index, last), func(data []byte) {
 		data[bytes.Index(data, []byte("Version: 2.0"))+len("Version: ")] = '9'
 	})
 
@@ -533,7 +533,11 @@ func zipCases(t *testing.T, add func(fixture) string, main string, first, second
 		// With one worker, the corrupt candidate precedes a valid plugin.
 		full.data = full.data[:8191]
 		later := entry{name: "example/z.php", data: second.data}
-		patch(addZIP("checksum-before-valid", checksum, full, later), damage)
+		patch(addZIP("checksum-before-valid", extractFailed, full, later), damage)
+		patch(addZIP("deflate-before-valid", extractFailed, file, later), func(data []byte) {
+			// The first local header has no extra fields. Set the reserved DEFLATE block type.
+			data[30+len(file.name)] = 0x07
+		})
 
 		archive(t, add(fixture{ID: "nul-cp437", Filename: "input.zip", Expected: first.values, Path: " é.php"}),
 			entry{name: "example/\x00\x82.php", data: first.data, legacy: true}, index)
