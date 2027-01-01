@@ -103,41 +103,36 @@ func (p packageFS) Open(name string) (fs.File, error) {
 }
 
 func openEntry(name string, f *zip.File) (fs.File, error) {
-	// Read directly so the parser sees checksum errors reported at EOF.
 	r, err := f.Open()
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	if f.CRC32 == 0 {
-		r = &zeroCRCReader{ReadCloser: r}
-	}
-	return entryFile{r, f.FileInfo()}, nil
-}
-
-// Without a descriptor, archive/zip checks only nonzero central CRCs.
-// A zero CRC is also a valid checksum and must match the payload.
-type zeroCRCReader struct {
-	io.ReadCloser
-
-	crc uint32
-}
-
-func (r *zeroCRCReader) Read(p []byte) (int, error) {
-	n, err := r.ReadCloser.Read(p)
-	r.crc = crc32.Update(r.crc, crc32.IEEETable, p[:n])
-	if err == io.EOF && r.crc != 0 {
-		return n, zip.ErrChecksum
-	}
-	return n, err //nolint:wrapcheck // io.Reader must return io.EOF unchanged.
+	return &entryFile{ReadCloser: r, header: &f.FileHeader}, nil
 }
 
 type entryFile struct {
 	io.ReadCloser
 
-	info fs.FileInfo
+	header *zip.FileHeader
+	read   uint64
+	crc    uint32
 }
 
-func (f entryFile) Stat() (fs.FileInfo, error) { return f.info, nil }
+func (f *entryFile) Stat() (fs.FileInfo, error) { return f.header.FileInfo(), nil }
+
+// archive/zip checks nonzero CRCs at EOF. At the header limit the parser
+// may never request EOF, so check even a zero CRC on the last payload byte.
+func (f *entryFile) Read(p []byte) (int, error) {
+	n, err := f.ReadCloser.Read(p)
+	if n > 0 {
+		f.read += uint64(n)
+		f.crc = crc32.Update(f.crc, crc32.IEEETable, p[:n])
+	}
+	if (err == nil || err == io.EOF) && f.read == f.header.UncompressedSize64 && f.crc != f.header.CRC32 {
+		return n, zip.ErrChecksum
+	}
+	return n, err //nolint:wrapcheck // io.Reader must return io.EOF unchanged.
+}
 
 type directory struct {
 	header  zip.FileHeader

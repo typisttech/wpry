@@ -43,11 +43,18 @@ WordPress with [an empty source directory](https://github.com/WordPress/wordpres
 Classify both as invalid archives.
 
 Read at most the first 8 KiB of each candidate for header discovery.
-If decompression fails while reading that prefix, stop. Choosing a later
-candidate could report a header WordPress never reaches. Corruption in a
-later block or an unrelated asset can prevent installation even when WPry
-returns a header. Checking those bytes would require decompressing data
-that header discovery never uses.
+Stop if decompression or checksum verification fails in that prefix.
+With one plugin worker, a checksum error in `a.php` stops the scan
+before `b.php`. With multiple workers, `b.php` can finish first. The CLI
+keeps the first successful result from the plugin and theme parsers.
+Ordinary candidate open and read errors still allow a later success.
+
+A stored entry can deliver exactly 8 KiB without reporting EOF. WPry
+checks the CRC when it receives the last declared byte, including when
+the central CRC is zero. It never requests another byte to force an EOF
+check. For larger entries, WPry cannot verify the whole payload within
+the header limit. Corruption in those entries or an unrelated asset can
+prevent installation even when WPry returns a header.
 
 Treat archives as untrusted. A large image can cost little to skip, while
 many long filenames can exhaust memory. Measure representative packages
@@ -110,8 +117,7 @@ PclZip. A zero descriptor CRC is allowed.
 Once WPry has chosen the extractor, it clears the descriptor flag in
 memory. Otherwise Go would reject an intact file at EOF if the descriptor
 CRC differed from the central directory. The payload must still match
-the central CRC. WPry checks a zero central CRC itself because Go skips
-that check when the flag is clear.
+the central CRC as described under [scan limits](#scan-limits).
 
 Malformed extra fields and invalid UTF-8 in a flagged comment can trigger
 a retry. WPry uses libzip 1.11.3's UTF-8 checks because Go rejects some

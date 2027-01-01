@@ -2,10 +2,12 @@ package conformance
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -96,5 +98,26 @@ func check(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// WordPress extracts the whole entry. WPry reads only the first 8 KiB,
+// so a bad checksum on a larger file must not affect header discovery.
+func TestZIPHeaderLimit(t *testing.T) {
+	t.Parallel()
+	root, err := os.OpenRoot(t.TempDir())
+	check(t, err)
+	defer root.Close()
+	path := filepath.Join(root.Name(), "input.zip")
+	const prefix = "Plugin Name: First\n"
+	archive(t, path, entry{name: "main.php", store: true, data: prefix + strings.Repeat(" ", 8193-len(prefix))})
+	data, err := root.ReadFile("input.zip")
+	check(t, err)
+	data[bytes.Index(data, []byte(prefix))+len(prefix)] = 'x'
+	check(t, root.WriteFile("input.zip", data, 0o600))
+	got, name, err := parse(t, path, "plugin")
+	check(t, err)
+	if name != "main.php" || fields(t, got)["name"] != "First" {
+		t.Fatalf("got %q, %v", name, got)
 	}
 }
