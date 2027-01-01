@@ -1,5 +1,7 @@
 <?php
-require '/wordpress/wp-load.php';
+$site ??= '/wordpress';
+$caseDir ??= "/cases/$case";
+require $site . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 
@@ -13,9 +15,24 @@ function package_root($zip) {
     if (!mkdir($dir)) {
         throw new RuntimeException('Cannot create extraction directory');
     }
-    $result = unzip_file($zip, $dir);
+    try {
+        $result = unzip_file($zip, $dir);
+    } catch (ValueError $error) {
+        // PHP refuses to open a path with a NUL byte preserved by PclZip.
+        if (!str_contains($error->getMessage(), 'null bytes')) {
+            throw $error;
+        }
+        return null;
+    }
     if (is_wp_error($result)) {
-        if ($result->get_error_code() === 'incompatible_archive') {
+        if ($result->get_error_code() === 'extract_failed_ziparchive') {
+            return $result;
+        }
+        if (in_array($result->get_error_code(), [
+            'incompatible_archive', 'empty_archive_pclzip',
+            'copy_failed_ziparchive', 'copy_failed_pclzip',
+            'mkdir_failed_ziparchive', 'mkdir_failed_pclzip',
+        ], true)) {
             return null;
         }
         throw new RuntimeException($result->get_error_message());
@@ -27,6 +44,9 @@ function package_root($zip) {
         return new WP_Error('selected', $source);
     });
     $result = $upgrader->install_package(['source' => $dir, 'destination' => $dir]);
+    if ($result->get_error_code() === 'incompatible_archive_empty') {
+        return null;
+    }
     if ($result->get_error_code() !== 'selected') {
         throw new RuntimeException($result->get_error_message());
     }
@@ -62,6 +82,9 @@ function header_fields($kind) {
 function headers($kind, $input) {
     if (str_ends_with($input, '.zip')) {
         $input = package_root($input);
+        if (is_wp_error($input)) {
+            return $input->get_error_code();
+        }
         if ($input === null) {
             return 'invalid';
         }
@@ -95,9 +118,11 @@ function headers($kind, $input) {
     return empty($data['name']) ? 'missing' : array_filter($data, fn($value) => $value !== '');
 }
 
-$input = "/cases/$case/$filename";
+$input = "$caseDir/$filename";
 $result = headers($kind, $input);
-file_put_contents("/cases/$case/result.json", json_encode([
+file_put_contents("$caseDir/result.json", json_encode([
+    'libzip' => ZipArchive::LIBZIP_VERSION,
+    'php' => PHP_VERSION,
     'versions' => [get_bloginfo('version'), PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION],
     'pcl_zip' => class_exists('PclZip', false),
     'result' => is_array($result) ? $result : null,

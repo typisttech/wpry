@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"testing/fstest"
 
@@ -134,28 +135,19 @@ func (f unreadableFS) Open(name string) (fs.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
 }
 
-func TestRunDir_ParseError(t *testing.T) {
+func TestRunFS_ParseError(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		file    string
-		wantErr error
-	}{
-		{name: "plugin", file: "plugin.php", wantErr: fs.ErrPermission},
-		{name: "theme", file: "style.css", wantErr: fs.ErrPermission},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, name := range []string{"plugin.php", "style.css"} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			fsys := unreadableFS{fstest.MapFS{tt.file: {}}}
-
-			got := runDir(t.Context(), fsys, config{parallel: 1})
-
-			if !errors.Is(got.Err, tt.wantErr) {
-				t.Errorf("runDir() with %s returned %v, want error matching %v", tt.file, got.Err, tt.wantErr)
+			open := func(string) (fs.FS, func() error, error) {
+				return unreadableFS{fstest.MapFS{name: {}}}, func() error { return nil }, nil
+			}
+			got := runFS(t.Context(), ".", config{parallel: 1}, open)
+			if !errors.Is(got.Err, fs.ErrPermission) {
+				t.Errorf("runFS() error = %v, want %v", got.Err, fs.ErrPermission)
 			}
 		})
 	}
@@ -183,5 +175,82 @@ func TestRun_InvalidZipError(t *testing.T) {
 
 	if !errors.Is(got, zip.ErrFormat) {
 		t.Errorf("run() error = %v, want error matching %v", got, zip.ErrFormat)
+	}
+}
+
+func TestRun_UncontainedDirectoryCandidates(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ name, contents string }{
+		{"plugin.php", "<?php\n/* Plugin Name: Example */\n"},
+		{"style.css", "/* Theme Name: Example */\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			parent := t.TempDir()
+			dir := filepath.Join(parent, "selected")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(parent, tt.name), []byte(tt.contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, tt.name)
+			if err := os.Symlink("../"+tt.name, path); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"wpry", "-timeout=2s", dir}
+			if err := run(t.Context(), args, io.Discard, io.Discard); !errors.Is(err, wpry.ErrNoHeader) {
+				t.Errorf("directory scan with external link = %v, want no header", err)
+			}
+			if err := run(t.Context(), []string{"wpry", path}, io.Discard, io.Discard); err != nil {
+				t.Errorf("explicit file through external link = %v, want success", err)
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := run(t.Context(), args, io.Discard, io.Discard); !errors.Is(err, wpry.ErrNoHeader) {
+				t.Errorf("directory scan with FIFO = %v, want no header", err)
+			}
+		})
+	}
+}
+
+func TestRun_ContainedDirectoryLinks(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ name, contents string }{
+		{"plugin.php", "<?php\n/* Plugin Name: Example */\n"},
+		{"style.css", "/* Theme Name: Example */\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// macOS temporary directories can be reached through /var, a symlink.
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			const target = "header.txt"
+			if err := os.WriteFile(filepath.Join(dir, target), []byte(tt.contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, tt.name)
+			for _, linkTarget := range []string{target, filepath.Join(dir, target)} {
+				if err := os.Symlink(linkTarget, path); err != nil {
+					t.Fatal(err)
+				}
+				if err := run(t.Context(), []string{"wpry", dir}, io.Discard, io.Discard); err != nil {
+					t.Errorf("directory scan with link to %q = %v, want success", linkTarget, err)
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	}
 }

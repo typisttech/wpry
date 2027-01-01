@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/typisttech/wpry"
+	"github.com/typisttech/wpry/internal/dirfs"
 	"github.com/typisttech/wpry/internal/zipfs"
 )
 
@@ -49,16 +50,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 		switch {
 		case fi.IsDir():
-			res = runDir(ctx, os.DirFS(path), cfg)
+			res = runFS(ctx, path, cfg, dirfs.Open)
 		case strings.EqualFold(filepath.Ext(path), ".zip"):
-			fsys, cleanup, err := zipfs.Open(path)
-			if err != nil {
-				res = result{Err: err}
-				break
-			}
-			defer func() { _ = cleanup() }()
-
-			res = runDir(ctx, fsys, cfg)
+			res = runFS(ctx, path, cfg, zipfs.Open)
 		default:
 			res = runFile(ctx, path)
 		}
@@ -80,7 +74,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return render(stdout, re)
 }
 
-func runDir(ctx context.Context, fsys fs.FS, cfg config) result {
+// runFS returns the first successful result without waiting for blocked I/O.
+// Cancellation signals the other parser to stop, but its workers may still
+// be reading. Cleanup must be safe to call concurrently with those reads.
+// Errors from the canceled parser cannot change the selected result.
+func runFS(ctx context.Context, path string, cfg config, open func(string) (fs.FS, func() error, error)) result {
+	fsys, closeFS, err := open(path)
+	if err != nil {
+		return result{Err: err}
+	}
+	defer func() { _ = closeFS() }()
+
 	plugin := func(ctx context.Context) result {
 		p, pp, err := wpry.ParsePluginFS(ctx, fsys, wpry.WithMaxWorkers(cfg.parallel))
 		return result{Plugin: p, File: pp, Err: err}

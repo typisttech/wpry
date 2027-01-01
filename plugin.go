@@ -43,32 +43,32 @@ type Plugin struct {
 //
 // [get_plugin_data]: https://developer.wordpress.org/reference/functions/get_plugin_data/
 func ParsePlugin(r io.Reader) (Plugin, error) {
-	s, err := read(r)
+	headers, err := parseHeaders(r)
 	if err != nil {
 		return Plugin{}, err
 	}
 
-	name := extractHeader(s, "plugin_name")
-	if name == "" {
+	name := headers["plugin name"]
+	if name == "" || name == "0" {
 		return Plugin{}, ErrNoHeader
 	}
 
 	return Plugin{
 		Name:            name,
-		URI:             extractHeader(s, "plugin_uri"),
-		Description:     extractHeader(s, "description"),
-		Version:         extractHeader(s, "version"),
-		RequiresWP:      extractHeader(s, "requires_at_least"),
-		RequiresPHP:     extractHeader(s, "requires_php"),
-		Author:          extractHeader(s, "author"),
-		AuthorURI:       extractHeader(s, "author_uri"),
-		License:         extractHeader(s, "license"),
-		LicenseURI:      extractHeader(s, "license_uri"),
-		UpdateURI:       extractHeader(s, "update_uri"),
-		TextDomain:      extractHeader(s, "text_domain"),
-		DomainPath:      extractHeader(s, "domain_path"),
-		RequiresPlugins: extractHeader(s, "requires_plugins"),
-		Network:         extractHeader(s, "network"),
+		URI:             headers["plugin uri"],
+		Description:     headers["description"],
+		Version:         headers["version"],
+		RequiresWP:      headers["requires at least"],
+		RequiresPHP:     headers["requires php"],
+		Author:          headers["author"],
+		AuthorURI:       headers["author uri"],
+		License:         headers["license"],
+		LicenseURI:      headers["license uri"],
+		UpdateURI:       headers["update uri"],
+		TextDomain:      headers["text domain"],
+		DomainPath:      headers["domain path"],
+		RequiresPlugins: headers["requires plugins"],
+		Network:         headers["network"],
 	}, nil
 }
 
@@ -91,54 +91,30 @@ func read(r io.Reader) (string, error) {
 	return s, nil
 }
 
-const (
-	patternHead = `(?mi)^(?:[ \t]*<\?php)?[ \t\/*#@]*`
-	patternTail = `:(.*)$`
-)
+// WordPress ignores ASCII case in labels. Restrict the capture before
+// lowercasing so Unicode lookalikes cannot claim a field such as Version.
+var headerLine = regexp.MustCompile(`(?m)^(?:[ \t]*<\?(?:[Pp][Hh][Pp])?)?[ \t/*#@]*([A-Za-z ]+):(.*)$`)
 
-var regexps = map[string]*regexp.Regexp{ //nolint:gochecknoglobals
-	"plugin_name":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Plugin Name") + patternTail),
-	"plugin_uri":        regexp.MustCompile(patternHead + regexp.QuoteMeta("Plugin URI") + patternTail),
-	"description":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Description") + patternTail),
-	"version":           regexp.MustCompile(patternHead + regexp.QuoteMeta("Version") + patternTail),
-	"requires_at_least": regexp.MustCompile(patternHead + regexp.QuoteMeta("Requires at least") + patternTail),
-	"requires_php":      regexp.MustCompile(patternHead + regexp.QuoteMeta("Requires PHP") + patternTail),
-	"author":            regexp.MustCompile(patternHead + regexp.QuoteMeta("Author") + patternTail),
-	"author_uri":        regexp.MustCompile(patternHead + regexp.QuoteMeta("Author URI") + patternTail),
-	"license":           regexp.MustCompile(patternHead + regexp.QuoteMeta("License") + patternTail),
-	"license_uri":       regexp.MustCompile(patternHead + regexp.QuoteMeta("License URI") + patternTail),
-	"update_uri":        regexp.MustCompile(patternHead + regexp.QuoteMeta("Update URI") + patternTail),
-	"text_domain":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Text Domain") + patternTail),
-	"domain_path":       regexp.MustCompile(patternHead + regexp.QuoteMeta("Domain Path") + patternTail),
-	"requires_plugins":  regexp.MustCompile(patternHead + regexp.QuoteMeta("Requires Plugins") + patternTail),
-	"network":           regexp.MustCompile(patternHead + regexp.QuoteMeta("Network") + patternTail),
-	// Theme specific
-	"theme_name":   regexp.MustCompile(patternHead + regexp.QuoteMeta("Theme Name") + patternTail),
-	"theme_uri":    regexp.MustCompile(patternHead + regexp.QuoteMeta("Theme URI") + patternTail),
-	"tags":         regexp.MustCompile(patternHead + regexp.QuoteMeta("Tags") + patternTail),
-	"tested_up_to": regexp.MustCompile(patternHead + regexp.QuoteMeta("Tested up to") + patternTail),
-	"template":     regexp.MustCompile(patternHead + regexp.QuoteMeta("Template") + patternTail),
-}
-
-// extractHeader searches s for a header using a regular expression and returns
-// the trimmed captured value.
-//
-// It mirrors WordPress [get_file_data] function.
-//
-// Only default headers are supported.
-//
-// [get_file_data]: https://developer.wordpress.org/reference/functions/get_file_data/
-func extractHeader(s, header string) string {
-	re, ok := regexps[strings.ToLower(header)]
-	if !ok {
-		return ""
+func parseHeaders(r io.Reader) (map[string]string, error) {
+	s, err := read(r)
+	if err != nil {
+		return nil, err
 	}
 
-	m := re.FindStringSubmatch(s)
-	if len(m) < 2 {
-		return ""
+	headers := make(map[string]string)
+	for _, match := range headerLine.FindAllStringSubmatch(s, -1) {
+		label := strings.ToLower(match[1])
+		if _, seen := headers[label]; seen {
+			continue
+		}
+		// The first occurrence wins even if PHP treats its raw value as empty.
+		value := match[2]
+		if value == "0" {
+			value = ""
+		}
+		headers[label] = cleanupHeaderComment(value)
 	}
-	return cleanupHeaderComment(m[1])
+	return headers, nil
 }
 
 // cleanupHeaderComment removes comment terminators (*/ or ?>) and all following
@@ -148,18 +124,11 @@ func extractHeader(s, header string) string {
 //
 // [_cleanup_header_comment]: https://developer.wordpress.org/reference/functions/_cleanup_header_comment/
 func cleanupHeaderComment(s string) string {
-	s = strings.TrimSpace(s)
-
-	// Remove comment terminators (*/ or ?>) and all following content,
-	// mirroring WordPress _cleanup_header_comment semantics.
-	// Two passes: first */ then ?>. If */ precedes ?>, the second pass is a
-	// no-op; if ?> precedes */, the first pass truncates at */ and the second
-	// pass then removes the exposed ?>.
 	for _, term := range []string{"*/", "?>"} {
 		if before, _, found := strings.Cut(s, term); found {
-			s = strings.TrimRight(before, " \t")
+			// PCRE's whitespace class includes form feed. PHP trim does not.
+			s = strings.TrimRight(before, " \t\n\r\v\f")
 		}
 	}
-
-	return strings.TrimSpace(s)
+	return strings.Trim(s, " \t\n\r\v\x00")
 }

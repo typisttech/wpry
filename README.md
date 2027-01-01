@@ -36,6 +36,10 @@
 
 ## Features
 
+WPry supports Linux and macOS only. WordPress can reject a package
+during installation even when WPry finds a header.
+See [how WPry differs from WordPress](docs/wordpress-compatibility.md#how-wpry-differs-from-wordpress).
+
 - Parse WordPress plugin headers from PHP files
 - Parse WordPress theme headers from `style.css`
 - Parse unzipped plugin and theme directories
@@ -175,6 +179,14 @@ Parse a zip archive:
 wpry /path/to/woocommerce.zip
 wpry /path/to/twentytwentynine.zip
 ```
+
+For ZIPs, `file` is relative to the [package root](GLOSSARY.md#language).
+If the ZIP contains only `example/main.php`, WPry reports `main.php`.
+On Linux, WPry can open [legacy filenames](docs/wordpress-compatibility.md#zip-paths-and-legacy-filenames)
+in ZIPs and directories. JSON replaces invalid UTF-8 bytes with `�`.
+
+Directory scans skip named pipes and links outside the selected directory.
+To read a file outside that directory, pass its path directly.
 
 Error result:
 

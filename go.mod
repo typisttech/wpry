@@ -9,7 +9,6 @@ require golang.org/x/text v0.45.0
 require (
 	github.com/google/go-cmp v0.7.0
 	github.com/rogpeppe/go-internal v1.16.0
-	github.com/spf13/afero v1.16.1
 )
 
 require (
