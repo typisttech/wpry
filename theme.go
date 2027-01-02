@@ -1,8 +1,6 @@
 package wpry
 
-import (
-	"io"
-)
+import "io"
 
 // Theme represents parsed [WordPress theme headers].
 //
@@ -41,26 +39,26 @@ func ParseTheme(r io.Reader) (Theme, error) {
 		return Theme{}, err
 	}
 
-	name := extractHeader(s, "theme_name")
-	if name == "" {
+	var t Theme
+	extractHeaders(s, []header{
+		{"Theme Name", &t.Name},
+		{"Theme URI", &t.URI},
+		{"Description", &t.Description},
+		{"Version", &t.Version},
+		{"Requires at least", &t.RequiresWP},
+		{"Requires PHP", &t.RequiresPHP},
+		{"Author", &t.Author},
+		{"Author URI", &t.AuthorURI},
+		{"License", &t.License},
+		{"License URI", &t.LicenseURI},
+		{"Text Domain", &t.TextDomain},
+		{"Domain Path", &t.DomainPath},
+		{"Tested up to", &t.TestedUpTo},
+		{"Tags", &t.Tags},
+		{"Template", &t.Template},
+	})
+	if t.Name == "" {
 		return Theme{}, ErrNoHeader
 	}
-
-	return Theme{
-		Name:        name,
-		URI:         extractHeader(s, "theme_uri"),
-		Description: extractHeader(s, "description"),
-		Version:     extractHeader(s, "version"),
-		RequiresWP:  extractHeader(s, "requires_at_least"),
-		RequiresPHP: extractHeader(s, "requires_php"),
-		Author:      extractHeader(s, "author"),
-		AuthorURI:   extractHeader(s, "author_uri"),
-		License:     extractHeader(s, "license"),
-		LicenseURI:  extractHeader(s, "license_uri"),
-		TextDomain:  extractHeader(s, "text_domain"),
-		DomainPath:  extractHeader(s, "domain_path"),
-		TestedUpTo:  extractHeader(s, "tested_up_to"),
-		Tags:        extractHeader(s, "tags"),
-		Template:    extractHeader(s, "template"),
-	}, nil
+	return t, nil
 }
